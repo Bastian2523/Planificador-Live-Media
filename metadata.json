@@ -1,0 +1,6 @@
+{
+  "name": "Cronograma Live — CasaLinda & MultiMark",
+  "description": "Calendario y cronograma de transmisiones en vivo para CasaLinda y MultiMark en TikTok, Instagram y Facebook, con control automático de cruces de canal, turnos de personal y cálculo semanal de pagos.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

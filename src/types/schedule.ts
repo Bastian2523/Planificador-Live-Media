@@ -1,0 +1,64 @@
+export type AccountId = 'casalinda' | 'multimark';
+
+export type SocialNetwork = 'tiktok' | 'instagram' | 'facebook';
+
+export type ExperienceTier = 'con_experiencia' | 'sin_experiencia';
+
+export type ViewMode = 'calendar' | 'matrix' | 'table' | 'team';
+
+export interface AccountInfo {
+  id: AccountId;
+  name: string;
+  shortName: string;
+}
+
+export interface NetworkInfo {
+  id: SocialNetwork;
+  name: string;
+  shortName: string;
+}
+
+export interface HostProfile {
+  id: string;
+  name: string;
+  experience: ExperienceTier;
+  hourlyRate: number; // S/ per hour
+  isPaid: boolean;
+  active: boolean;
+}
+
+export interface LiveSession {
+  id: string;
+  date: string; // YYYY-MM-DD
+  startTime: string; // HH:mm (24h)
+  endTime: string; // HH:mm (24h)
+  account: AccountId;
+  network: SocialNetwork;
+  hostId: string;
+  store: string;
+  notes?: string;
+  allowMultistream?: boolean; // Explicit opt-in when same host streams on 2 channels simultaneously from same store
+}
+
+export type ConflictType = 'channel_overlap' | 'host_store_overlap' | 'host_multistream_warning';
+
+export interface SessionConflict {
+  type: ConflictType;
+  sessionId: string;
+  otherSessionId: string;
+  message: string;
+  severity: 'error' | 'warning';
+}
+
+export interface ChannelKey {
+  account: AccountId;
+  network: SocialNetwork;
+}
+
+export interface FilterState {
+  account: AccountId | 'all';
+  network: SocialNetwork | 'all';
+  hostId: string | 'all';
+  store: string | 'all';
+  search: string;
+}
