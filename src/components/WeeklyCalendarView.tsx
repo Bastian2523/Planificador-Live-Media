@@ -23,7 +23,7 @@ interface WeeklyCalendarViewProps {
   readOnly?: boolean;
 }
 
-const START_HOUR = 8;
+const START_HOUR = 0;
 const END_HOUR = 24;
 const HOUR_HEIGHT = 56; // px per hour
 const HOURS = Array.from({ length: END_HOUR - START_HOUR }, (_, i) => START_HOUR + i);
@@ -134,11 +134,17 @@ export const WeeklyCalendarView: React.FC<WeeklyCalendarViewProps> = ({
                 <div
                   key={hour}
                   className="absolute left-0 right-0 pr-2 text-right text-[11px] font-mono text-slate-400 dark:text-slate-500 tabular-nums"
-                  style={{ top: i * HOUR_HEIGHT - 7 }}
+                  style={{ top: i === 0 ? 2 : i * HOUR_HEIGHT - 7 }}
                 >
-                  {i > 0 ? `${String(hour).padStart(2, '0')}:00` : ''}
+                  {`${String(hour).padStart(2, '0')}:00`}
                 </div>
               ))}
+              <div
+                className="absolute left-0 right-0 pr-2 text-right text-[11px] font-mono text-slate-400 dark:text-slate-500 tabular-nums"
+                style={{ bottom: 2 }}
+              >
+                24:00
+              </div>
             </div>
 
             {/* 7 Day Columns */}

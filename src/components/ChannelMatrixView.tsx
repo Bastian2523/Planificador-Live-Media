@@ -35,7 +35,7 @@ interface ChannelMatrixViewProps {
   readOnly?: boolean;
 }
 
-const DAY_HOURS = Array.from({ length: 16 }, (_, i) => 8 + i); // 08:00 to 23:00
+const DAY_HOURS = Array.from({ length: 24 }, (_, i) => i); // 00:00 to 23:00 (24h)
 
 export const ChannelMatrixView: React.FC<ChannelMatrixViewProps> = ({
   weekDates,
@@ -129,13 +129,13 @@ export const ChannelMatrixView: React.FC<ChannelMatrixViewProps> = ({
           </div>
 
           <div className="overflow-x-auto">
-            <div className="min-w-[980px]">
+            <div className="min-w-[1280px]">
               {/* Hour header row */}
               <div className="grid grid-cols-[200px_1fr] border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
                 <div className="px-4 py-2.5 text-xs font-semibold text-slate-500 dark:text-slate-400 border-r border-slate-200 dark:border-slate-800">
                   Cuenta · Red Social
                 </div>
-                <div className="grid grid-cols-16">
+                <div className="grid grid-cols-[repeat(24,minmax(0,1fr))]">
                   {DAY_HOURS.map((h) => (
                     <div
                       key={h}
@@ -186,7 +186,7 @@ export const ChannelMatrixView: React.FC<ChannelMatrixViewProps> = ({
                     {/* Timeline Track */}
                     <div className="relative h-[68px]">
                       {/* Background hourly cells */}
-                      <div className="grid grid-cols-16 h-full">
+                      <div className="grid grid-cols-[repeat(24,minmax(0,1fr))] h-full">
                         {DAY_HOURS.map((h) => {
                           const startStr = `${String(h).padStart(2, '0')}:00`;
                           const endStr = `${String(Math.min(24, h + 2)).padStart(2, '0')}:00`;
@@ -222,11 +222,11 @@ export const ChannelMatrixView: React.FC<ChannelMatrixViewProps> = ({
 
                       {/* Rendered Session Bars */}
                       {channelSessions.map((session) => {
-                        const startMin = Math.max(8 * 60, timeToMinutes(session.startTime));
+                        const startMin = Math.max(0, timeToMinutes(session.startTime));
                         const endMin = Math.min(24 * 60, timeToMinutes(session.endTime));
-                        const totalSpanMin = 16 * 60;
-                        const leftPct = ((startMin - 8 * 60) / totalSpanMin) * 100;
-                        const widthPct = Math.max(4, ((endMin - startMin) / totalSpanMin) * 100);
+                        const totalSpanMin = 24 * 60;
+                        const leftPct = (startMin / totalSpanMin) * 100;
+                        const widthPct = Math.max(3, ((endMin - startMin) / totalSpanMin) * 100);
 
                         const conflicts = conflictsMap.get(session.id) || [];
                         const hasError = conflicts.some((c) => c.severity === 'error');

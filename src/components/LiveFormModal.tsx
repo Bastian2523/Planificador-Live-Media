@@ -46,7 +46,7 @@ interface LiveFormModalProps {
 }
 
 const TIME_OPTIONS: string[] = [];
-for (let h = 7; h <= 23; h++) {
+for (let h = 0; h <= 23; h++) {
   TIME_OPTIONS.push(`${String(h).padStart(2, '0')}:00`);
   TIME_OPTIONS.push(`${String(h).padStart(2, '0')}:30`);
 }
