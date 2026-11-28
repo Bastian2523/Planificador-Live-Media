@@ -357,7 +357,7 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
             <button
               type="submit"
               disabled={creating}
-              className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-white dark:text-slate-950 bg-slate-900 dark:bg-slate-100 rounded-md hover:bg-slate-800 dark:hover:bg-white disabled:opacity-50 transition-colors whitespace-nowrap cursor-pointer"
+              className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-aqua-300 dark:text-slate-950 bg-slate-900 dark:bg-aqua-400 rounded-md hover:bg-slate-800 dark:hover:bg-aqua-300 disabled:opacity-50 transition-colors whitespace-nowrap cursor-pointer"
             >
               <UserPlus className="w-3.5 h-3.5 shrink-0" />
               <span>{creating ? '…' : 'Crear'}</span>
@@ -421,7 +421,7 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
       <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
         <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2">
-            <ShieldCheck className="w-4 h-4 text-slate-600 dark:text-slate-400" />
+            <ShieldCheck className="w-4 h-4 text-aqua-600 dark:text-aqua-400" />
             <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
               Usuarios con acceso al cronograma
             </h2>

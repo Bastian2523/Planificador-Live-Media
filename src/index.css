@@ -5,6 +5,32 @@
   --font-display: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
   --font-sans: "DM Sans", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  /* Black Blueberry (#2D2D44) Harmonized Neutral Scale */
+  --color-slate-50: #f5f5fb;
+  --color-slate-100: #ebebf5;
+  --color-slate-200: #d8d8ea;
+  --color-slate-300: #babad6;
+  --color-slate-400: #9090b5;
+  --color-slate-500: #6c6c91;
+  --color-slate-600: #4f4f73;
+  --color-slate-700: #454566;
+  --color-slate-800: #393957;
+  --color-slate-900: #2d2d44;
+  --color-slate-950: #222236;
+
+  /* Luminous Aqua / Cyan Accent (#AWSMCOLOR268) */
+  --color-aqua-50: #ecfeff;
+  --color-aqua-100: #cffafe;
+  --color-aqua-200: #a5f3fc;
+  --color-aqua-300: #6ef0f0;
+  --color-aqua-400: #33e2e2;
+  --color-aqua-500: #16c5c8;
+  --color-aqua-600: #0d99a2;
+  --color-aqua-700: #0c7782;
+  --color-aqua-800: #115e69;
+  --color-aqua-900: #164e5a;
+  --color-aqua-950: #183644;
 }
 
 @layer base {
@@ -18,13 +44,13 @@
 
   body {
     font-family: var(--font-sans);
-    background-color: #f8fafc;
-    color: #0f172a;
+    background-color: #f5f5fb;
+    color: #2d2d44;
   }
 
   .dark body {
-    background-color: #020617;
-    color: #f1f5f9;
+    background-color: #222236;
+    color: #f0f0fa;
   }
 
   h1, h2, h3, h4 {
@@ -36,7 +62,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Subtle custom scrollbars for light & dark themes */
+/* Subtle custom scrollbars for Black Blueberry light & dark themes */
 ::-webkit-scrollbar {
   width: 7px;
   height: 7px;
@@ -45,16 +71,16 @@
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
+  background: #babad6;
   border-radius: 4px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #94a3b8;
+  background: #9090b5;
 }
 
 .dark ::-webkit-scrollbar-thumb {
-  background: #334155;
+  background: #454566;
 }
 .dark ::-webkit-scrollbar-thumb:hover {
-  background: #475569;
+  background: #5c5c85;
 }

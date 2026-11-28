@@ -27,21 +27,21 @@ interface DecemberHoursChartsProps {
 }
 
 const HOST_SERIES_COLORS_LIGHT = [
-  '#0F172A', // slate-900
-  '#BE123C', // rose-700
-  '#1D4ED8', // blue-700
-  '#0F766E', // teal-700
-  '#B45309', // amber-700
-  '#4338CA', // indigo-700
+  '#2D2D44', // Black Blueberry
+  '#0D99A2', // Deep Aqua
+  '#BE123C', // Coral Rose
+  '#6366F1', // Periwinkle
+  '#B45309', // Warm Amber
+  '#0F766E', // Deep Teal
 ];
 
 const HOST_SERIES_COLORS_DARK = [
-  '#E2E8F0', // slate-200 (high contrast on slate-900)
-  '#FB7185', // rose-400
-  '#60A5FA', // blue-400
-  '#2DD4BF', // teal-400
-  '#FBBF24', // amber-400
-  '#818CF8', // indigo-400
+  '#33E2E2', // Signature Aqua Cyan
+  '#FB7185', // Coral Rose
+  '#A78BFA', // Soft Lavender
+  '#FBBF24', // Warm Amber
+  '#34D399', // Mint
+  '#60A5FA', // Sky
 ];
 
 interface HostAccountDatum {
@@ -73,17 +73,17 @@ export const DecemberHoursCharts: React.FC<DecemberHoursChartsProps> = ({
   const [rightChartMode, setRightChartMode] = useState<'weekly' | 'network'>('weekly');
 
   const seriesColors = isDark ? HOST_SERIES_COLORS_DARK : HOST_SERIES_COLORS_LIGHT;
-  const gridStroke = isDark ? '#1E293B' : '#E2E8F0';
-  const axisLineStroke = isDark ? '#334155' : '#E2E8F0';
-  const tickPrimary = isDark ? '#E2E8F0' : '#0F172A';
-  const tickMuted = isDark ? '#94A3B8' : '#64748B';
-  const cursorFill = isDark ? '#1E293B' : '#F8FAFC';
+  const gridStroke = isDark ? '#3E3E5C' : '#D8D8EA';
+  const axisLineStroke = isDark ? '#4B4B6E' : '#D8D8EA';
+  const tickPrimary = isDark ? '#EAEAF7' : '#2D2D44';
+  const tickMuted = isDark ? '#9C9CBD' : '#6C6C91';
+  const cursorFill = isDark ? '#363652' : '#F0F0F8';
 
   const casalindaBarFill = isDark ? '#FB7185' : '#BE123C';
-  const multimarkBarFill = isDark ? '#60A5FA' : '#1D4ED8';
-  const tiktokBarFill = isDark ? '#E2E8F0' : '#0F172A';
+  const multimarkBarFill = isDark ? '#33E2E2' : '#0D99A2';
+  const tiktokBarFill = isDark ? '#33E2E2' : '#2D2D44';
   const igBarFill = isDark ? '#F472B6' : '#DB2777';
-  const fbBarFill = isDark ? '#38BDF8' : '#0284C7';
+  const fbBarFill = isDark ? '#A78BFA' : '#4F46E5';
 
   // 1. Per-host breakdown across CasaLinda / MultiMark and Social Networks
   const hostBreakdown: HostAccountDatum[] = useMemo(() => {
@@ -299,7 +299,7 @@ export const DecemberHoursCharts: React.FC<DecemberHoursChartsProps> = ({
                                   <span>CasaLinda</span>
                                   <span>{formatHours(data.casalinda)}</span>
                                 </div>
-                                <div className="flex items-center justify-between gap-4 text-blue-700 dark:text-blue-300">
+                                <div className="flex items-center justify-between gap-4 text-aqua-700 dark:text-aqua-400">
                                   <span>MultiMark</span>
                                   <span>{formatHours(data.multimark)}</span>
                                 </div>

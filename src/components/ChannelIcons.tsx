@@ -58,21 +58,21 @@ export function getAccountStyles(account: AccountId) {
   if (account === 'casalinda') {
     return {
       text: 'text-rose-700 dark:text-rose-300',
-      subtleBg: 'bg-rose-50/75 dark:bg-rose-950/45',
-      hoverBg: 'hover:bg-rose-50 dark:hover:bg-rose-950/70',
-      border: 'border-rose-200 dark:border-rose-800/70',
+      subtleBg: 'bg-rose-50/80 dark:bg-rose-500/15',
+      hoverBg: 'hover:bg-rose-50 dark:hover:bg-rose-500/25',
+      border: 'border-rose-200 dark:border-rose-400/35',
       activeBorder: 'border-rose-600 dark:border-rose-400',
-      solidBg: 'bg-rose-700 dark:bg-rose-600',
-      mutedText: 'text-rose-800/80 dark:text-rose-200/80',
+      solidBg: 'bg-rose-700 dark:bg-rose-500',
+      mutedText: 'text-rose-800/80 dark:text-rose-200/85',
     };
   }
   return {
-    text: 'text-blue-700 dark:text-blue-300',
-    subtleBg: 'bg-blue-50/75 dark:bg-blue-950/45',
-    hoverBg: 'hover:bg-blue-50 dark:hover:bg-blue-950/70',
-    border: 'border-blue-200 dark:border-blue-800/70',
-    activeBorder: 'border-blue-600 dark:border-blue-400',
-    solidBg: 'bg-blue-700 dark:bg-blue-600',
-    mutedText: 'text-blue-800/80 dark:text-blue-200/80',
+    text: 'text-aqua-700 dark:text-aqua-400',
+    subtleBg: 'bg-aqua-50/80 dark:bg-aqua-400/14',
+    hoverBg: 'hover:bg-aqua-50 dark:hover:bg-aqua-400/24',
+    border: 'border-aqua-200 dark:border-aqua-400/35',
+    activeBorder: 'border-aqua-600 dark:border-aqua-400',
+    solidBg: 'bg-aqua-600 dark:bg-aqua-400',
+    mutedText: 'text-aqua-800/85 dark:text-aqua-200/85',
   };
 }

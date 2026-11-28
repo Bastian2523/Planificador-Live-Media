@@ -221,7 +221,7 @@ export const PayrollAndTeamView: React.FC<PayrollAndTeamViewProps> = ({
                 <th className="py-3 px-3 text-right text-rose-700 dark:text-rose-300">
                   CasaLinda
                 </th>
-                <th className="py-3 px-3 text-right text-blue-700 dark:text-blue-300">
+                <th className="py-3 px-3 text-right text-aqua-700 dark:text-aqua-400">
                   MultiMark
                 </th>
                 <th className="py-3 px-3 text-right">Horas</th>
@@ -305,7 +305,7 @@ export const PayrollAndTeamView: React.FC<PayrollAndTeamViewProps> = ({
                     <td className="py-2.5 px-3 text-right font-mono text-xs text-rose-700 dark:text-rose-300 tabular-nums">
                       {formatHours(casalindaHours)}
                     </td>
-                    <td className="py-2.5 px-3 text-right font-mono text-xs text-blue-700 dark:text-blue-300 tabular-nums">
+                    <td className="py-2.5 px-3 text-right font-mono text-xs text-aqua-700 dark:text-aqua-400 tabular-nums">
                       {formatHours(multimarkHours)}
                     </td>
                     <td className="py-2.5 px-3 text-right font-mono text-xs font-semibold text-slate-900 dark:text-slate-100 tabular-nums">
@@ -382,7 +382,7 @@ export const PayrollAndTeamView: React.FC<PayrollAndTeamViewProps> = ({
                 <td className="py-3 px-3 text-right font-mono text-rose-700 dark:text-rose-300 tabular-nums">
                   {formatHours(totals.casalindaHours)}
                 </td>
-                <td className="py-3 px-3 text-right font-mono text-blue-700 dark:text-blue-300 tabular-nums">
+                <td className="py-3 px-3 text-right font-mono text-aqua-700 dark:text-aqua-400 tabular-nums">
                   {formatHours(totals.multimarkHours)}
                 </td>
                 <td className="py-3 px-3 text-right font-mono tabular-nums">
@@ -470,7 +470,7 @@ export const PayrollAndTeamView: React.FC<PayrollAndTeamViewProps> = ({
               <div>
                 <button
                   type="submit"
-                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white dark:text-slate-950 bg-slate-900 dark:bg-slate-100 rounded-md hover:bg-slate-800 dark:hover:bg-white transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-aqua-300 dark:text-slate-950 bg-slate-900 dark:bg-aqua-400 rounded-md hover:bg-slate-800 dark:hover:bg-aqua-300 transition-colors cursor-pointer"
                 >
                   <UserPlus className="w-3.5 h-3.5" />
                   Agregar al equipo
@@ -500,7 +500,7 @@ export const PayrollAndTeamView: React.FC<PayrollAndTeamViewProps> = ({
               />
               <button
                 type="submit"
-                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white dark:text-slate-950 bg-slate-900 dark:bg-slate-100 rounded-md hover:bg-slate-800 dark:hover:bg-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-aqua-300 dark:text-slate-950 bg-slate-900 dark:bg-aqua-400 rounded-md hover:bg-slate-800 dark:hover:bg-aqua-300 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
                 Añadir
