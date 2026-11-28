@@ -187,7 +187,7 @@ export const ScheduleTableView: React.FC<ScheduleTableViewProps> = ({
             <button
               type="button"
               onClick={onCreateNew}
-              className="mt-4 inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-aqua-300 dark:text-slate-950 bg-slate-900 dark:bg-aqua-400 rounded-md hover:bg-slate-800 dark:hover:bg-aqua-300 transition-colors cursor-pointer"
+              className="mt-4 inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-slate-50 dark:text-slate-950 bg-crimson-700 dark:bg-periwinkle-300 rounded-md hover:bg-crimson-800 dark:hover:bg-periwinkle-200 transition-colors cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
               Programar primer live

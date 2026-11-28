@@ -54,9 +54,9 @@ export const WeeklyCalendarView: React.FC<WeeklyCalendarViewProps> = ({
       {/* Legend / hint bar */}
       <div className="px-4 py-2.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-600 dark:text-slate-400 bg-slate-50/60 dark:bg-slate-900/90">
         <div className="flex flex-wrap items-center gap-4">
-          <span className="font-medium text-rose-700 dark:text-rose-300">CasaLinda</span>
+          <span className="font-medium text-crimson-700 dark:text-crimson-300">CasaLinda</span>
           <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">·</span>
-          <span className="font-medium text-aqua-700 dark:text-aqua-400">MultiMark</span>
+          <span className="font-medium text-periwinkle-700 dark:text-periwinkle-300">MultiMark</span>
           <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">·</span>
           <span className="text-slate-500 dark:text-slate-400">
             Lives simultáneos en canales distintos aparecen lado a lado

@@ -98,7 +98,7 @@ export const ChannelMatrixView: React.FC<ChannelMatrixViewProps> = ({
                   onClick={() => setSelectedDayIndex(idx)}
                   className={`px-3 py-1.5 text-xs font-medium rounded-md border transition-colors whitespace-nowrap shrink-0 cursor-pointer tabular-nums ${
                     active
-                      ? 'bg-slate-900 dark:bg-aqua-400 text-aqua-300 dark:text-slate-950 border-slate-900 dark:border-aqua-400 font-semibold'
+                      ? 'bg-crimson-700 dark:bg-periwinkle-300 text-slate-50 dark:text-slate-950 border-crimson-700 dark:border-periwinkle-300 font-semibold'
                       : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800'
                   }`}
                 >

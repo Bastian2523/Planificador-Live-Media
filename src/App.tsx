@@ -14,10 +14,10 @@ import {
   Menu,
   Moon,
   Plus,
-  RotateCcw,
   ShieldCheck,
   Sun,
   Table2,
+  Trash2,
   Users,
   X,
 } from 'lucide-react';
@@ -57,7 +57,6 @@ import {
   DECEMBER_WEEKS,
   DEFAULT_HOSTS,
   DEFAULT_STORES,
-  buildDecemberCampaignSessions,
 } from './data/initialData';
 import { auth } from './firebase';
 import {
@@ -89,10 +88,11 @@ import {
 import { UserManagementView } from './components/UserManagementView';
 
 const STORAGE_KEYS = {
-  sessions: 'livegrid_sessions_v2',
+  sessions: 'livegrid_sessions_v3',
   hosts: 'livegrid_hosts_v2',
   stores: 'livegrid_stores_v2',
-  theme: 'livegrid_theme_v2',
+  theme: 'livegrid_theme_v3',
+  decTemplateCleared: 'livegrid_dec_cleared_v1',
 };
 
 const ROLE_LABELS: Record<UserRole, string> = {
@@ -133,12 +133,13 @@ export default function App() {
     } catch {
       // Ignore storage access errors
     }
-    return true;
+    return false;
   });
 
   const [weekStart, setWeekStart] = useState<Date>(() => DECEMBER_START_WEEK_MONDAY);
   const [activeView, setActiveView] = useState<ViewMode>('calendar');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [confirmClearDecember, setConfirmClearDecember] = useState(false);
 
   const [hosts, setHosts] = useState<HostProfile[]>(() =>
     loadFromStorage(STORAGE_KEYS.hosts, () => DEFAULT_HOSTS)
@@ -147,9 +148,7 @@ export default function App() {
     loadFromStorage(STORAGE_KEYS.stores, () => DEFAULT_STORES)
   );
   const [sessions, setSessions] = useState<LiveSession[]>(() =>
-    loadFromStorage(STORAGE_KEYS.sessions, () =>
-      buildDecemberCampaignSessions(CAMPAIGN_YEAR)
-    )
+    loadFromStorage(STORAGE_KEYS.sessions, () => [])
   );
 
   // Refs to pass latest local snapshot during first-time Admin workspace migration
@@ -303,6 +302,61 @@ export default function App() {
             onSessions: (cloudSessions) => {
               setSessions(cloudSessions);
               setCloudSyncing(false);
+
+              // One-time cleanup of legacy pre-seeded December template sessions (dec-*)
+              if (
+                currentMember.role === 'admin' ||
+                currentMember.role === 'editor'
+              ) {
+                let alreadyCleared = false;
+                try {
+                  alreadyCleared =
+                    localStorage.getItem(STORAGE_KEYS.decTemplateCleared) === 'done';
+                } catch {
+                  alreadyCleared = false;
+                }
+
+                if (!alreadyCleared) {
+                  try {
+                    localStorage.setItem(STORAGE_KEYS.decTemplateCleared, 'done');
+                  } catch {
+                    // Ignore storage errors
+                  }
+                  const legacySeedIds = cloudSessions
+                    .filter(
+                      (s) =>
+                        s.id.startsWith('dec-') &&
+                        s.date >= `${CAMPAIGN_YEAR}-12-01` &&
+                        s.date <= `${CAMPAIGN_YEAR}-12-31`
+                    )
+                    .map((s) => s.id);
+
+                  if (legacySeedIds.length > 0) {
+                    const fallbackHostId =
+                      localSeedRef.current.hosts[0]?.id || DEFAULT_HOSTS[0].id;
+                    batchReplaceSessionsInCloud(
+                      user.uid,
+                      legacySeedIds,
+                      [],
+                      fallbackHostId
+                    )
+                      .then(() => {
+                        if (active) {
+                          setToast(
+                            'Se borraron las fechas precargadas de diciembre para que ingreses tu nuevo contenido'
+                          );
+                        }
+                      })
+                      .catch((err) => {
+                        if (active) {
+                          setCloudError(
+                            err instanceof Error ? err : new Error(String(err))
+                          );
+                        }
+                      });
+                  }
+                }
+              }
             },
           },
           (err) => {
@@ -720,30 +774,29 @@ export default function App() {
     }
   };
 
-  const handleRestoreDecemberTemplate = async () => {
+  const handleClearAllDecember = async () => {
     if (!canEdit) return;
-    const existingHostIds = new Set(hosts.map((h) => h.id));
-    const fallbackHostId = hosts[0]?.id || DEFAULT_HOSTS[0].id;
-    const seeded = buildDecemberCampaignSessions(CAMPAIGN_YEAR).map((s) => ({
-      ...s,
-      hostId: existingHostIds.has(s.hostId) ? s.hostId : fallbackHostId,
-    }));
+    setConfirmClearDecember(false);
 
+    const decStart = `${CAMPAIGN_YEAR}-12-01`;
+    const decEnd = `${CAMPAIGN_YEAR}-12-31`;
     const idsToDelete = sessions
-      .filter((s) => s.date >= DECEMBER_START_ISO && s.date <= DECEMBER_END_ISO)
+      .filter((s) => s.date >= decStart && s.date <= decEnd)
       .map((s) => s.id);
 
-    setSessions((prev) => [
-      ...prev.filter(
-        (s) => s.date < DECEMBER_START_ISO || s.date > DECEMBER_END_ISO
-      ),
-      ...seeded,
-    ]);
-    setWeekStart(DECEMBER_START_WEEK_MONDAY);
-    showToast('Cronograma base de diciembre (1 al 24 dic) restaurado');
+    if (idsToDelete.length === 0) {
+      showToast('Diciembre ya está completamente vacío');
+      return;
+    }
+
+    const fallbackHostId = hosts[0]?.id || DEFAULT_HOSTS[0].id;
+    setSessions((prev) =>
+      prev.filter((s) => s.date < decStart || s.date > decEnd)
+    );
+    showToast(`Se borraron ${idsToDelete.length} lives de diciembre`);
 
     try {
-      await batchReplaceSessionsInCloud(user.uid, idsToDelete, seeded, fallbackHostId);
+      await batchReplaceSessionsInCloud(user.uid, idsToDelete, [], fallbackHostId);
     } catch (err) {
       setCloudError(err instanceof Error ? err : new Error(String(err)));
     }
@@ -865,7 +918,7 @@ export default function App() {
     <div className="flex flex-col h-full">
       {/* Brand Header */}
       <div className="h-16 px-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between shrink-0">
-        <span className="text-base font-bold tracking-tight text-slate-900 dark:text-aqua-400 whitespace-nowrap">
+        <span className="text-base font-bold tracking-tight text-crimson-700 dark:text-periwinkle-300 whitespace-nowrap">
           Cronograma Live
         </span>
         <button
@@ -892,7 +945,7 @@ export default function App() {
               }}
               className={`w-full flex items-center gap-2.5 px-3 py-2 text-sm font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
                 active
-                  ? 'bg-slate-900 dark:bg-aqua-400 text-aqua-300 dark:text-slate-950 font-semibold'
+                  ? 'bg-crimson-700 dark:bg-periwinkle-300 text-slate-50 dark:text-slate-950 font-semibold'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800'
               }`}
             >
@@ -913,16 +966,16 @@ export default function App() {
           >
             <span className="inline-flex items-center gap-2">
               {isDark ? (
-                <Moon className="w-4 h-4 text-aqua-400 shrink-0" />
+                <Moon className="w-4 h-4 text-periwinkle-300 shrink-0" />
               ) : (
-                <Sun className="w-4 h-4 text-amber-500 shrink-0" />
+                <Sun className="w-4 h-4 text-crimson-700 shrink-0" />
               )}
               <span>{isDark ? 'Tema oscuro' : 'Tema claro'}</span>
             </span>
             <span
               aria-hidden="true"
               className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
-                isDark ? 'bg-aqua-400' : 'bg-slate-300'
+                isDark ? 'bg-periwinkle-300' : 'bg-slate-300'
               }`}
             >
               <span
@@ -956,7 +1009,7 @@ export default function App() {
                   }}
                   className={`px-2 py-1.5 text-[11px] font-medium rounded border text-left transition-colors truncate cursor-pointer tabular-nums ${
                     isSelected
-                      ? 'bg-slate-900 dark:bg-aqua-400 text-aqua-300 dark:text-slate-950 border-slate-900 dark:border-aqua-400 font-semibold'
+                      ? 'bg-crimson-700 dark:bg-periwinkle-300 text-slate-50 dark:text-slate-950 border-crimson-700 dark:border-periwinkle-300 font-semibold'
                       : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800'
                   }`}
                 >
@@ -1017,8 +1070,8 @@ export default function App() {
                   className={`py-1 text-xs font-medium rounded transition-colors truncate px-1 cursor-pointer ${
                     filters.account === acc.id
                       ? acc.id === 'casalinda'
-                        ? 'bg-white dark:bg-slate-950 text-rose-700 dark:text-rose-300 shadow-xs'
-                        : 'bg-white dark:bg-slate-950 text-aqua-700 dark:text-aqua-400 shadow-xs'
+                        ? 'bg-white dark:bg-slate-950 text-crimson-700 dark:text-crimson-300 shadow-xs'
+                        : 'bg-white dark:bg-slate-950 text-periwinkle-700 dark:text-periwinkle-300 shadow-xs'
                       : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
                   }`}
                 >
@@ -1144,16 +1197,39 @@ export default function App() {
             <Download className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" />
             <span>Exportar diciembre (CSV)</span>
           </button>
-          {canEdit && (
-            <button
-              type="button"
-              onClick={handleRestoreDecemberTemplate}
-              className="w-full flex items-center gap-2 px-2.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-md transition-colors text-left cursor-pointer"
-            >
-              <RotateCcw className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" />
-              <span>Restaurar Dic (1–24)</span>
-            </button>
-          )}
+          {canEdit &&
+            (confirmClearDecember ? (
+              <div className="p-2 rounded-md border border-crimson-200 dark:border-crimson-500/40 bg-crimson-50/70 dark:bg-crimson-950/40 space-y-2">
+                <div className="text-[11px] font-medium text-crimson-800 dark:text-crimson-200">
+                  ¿Borrar todos los lives de diciembre?
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={handleClearAllDecember}
+                    className="flex-1 px-2 py-1 text-[11px] font-semibold text-slate-50 bg-crimson-700 hover:bg-crimson-800 rounded cursor-pointer"
+                  >
+                    Sí, borrar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmClearDecember(false)}
+                    className="flex-1 px-2 py-1 text-[11px] font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded cursor-pointer"
+                  >
+                    Cancelar
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setConfirmClearDecember(true)}
+                className="w-full flex items-center gap-2 px-2.5 py-2 text-xs font-medium text-crimson-700 dark:text-crimson-300 hover:bg-crimson-50 dark:hover:bg-crimson-950/40 rounded-md transition-colors text-left cursor-pointer"
+              >
+                <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                <span>Limpiar todo diciembre</span>
+              </button>
+            ))}
         </div>
       </div>
 
@@ -1269,7 +1345,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => openCreateModal()}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-aqua-300 dark:text-slate-950 bg-slate-900 dark:bg-aqua-400 rounded-md hover:bg-slate-800 dark:hover:bg-aqua-300 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-50 dark:text-slate-950 bg-crimson-700 dark:bg-periwinkle-300 rounded-md hover:bg-crimson-800 dark:hover:bg-periwinkle-200 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>Programar Live</span>
@@ -1310,13 +1386,13 @@ export default function App() {
                   Reparto por cuenta
                 </div>
                 <div className="mt-1 flex items-baseline gap-2 text-sm font-mono tabular-nums">
-                  <span className="font-semibold text-rose-700 dark:text-rose-300">
+                  <span className="font-semibold text-crimson-700 dark:text-crimson-300">
                     CasaLinda {formatHours(weekStats.casalindaHours)}
                   </span>
                   <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">
                     /
                   </span>
-                  <span className="font-semibold text-aqua-700 dark:text-aqua-400">
+                  <span className="font-semibold text-periwinkle-700 dark:text-periwinkle-300">
                     MultiMark {formatHours(weekStats.multimarkHours)}
                   </span>
                 </div>
@@ -1548,7 +1624,7 @@ export default function App() {
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-5 right-5 z-50 bg-slate-900 dark:bg-aqua-400 text-aqua-300 dark:text-slate-950 text-xs font-semibold px-4 py-2.5 rounded-lg shadow-lg border border-slate-700 dark:border-aqua-300 max-w-sm"
+          className="fixed bottom-5 right-5 z-50 bg-crimson-700 dark:bg-periwinkle-300 text-slate-50 dark:text-slate-950 text-xs font-semibold px-4 py-2.5 rounded-lg shadow-lg border border-crimson-800 dark:border-periwinkle-200 max-w-sm"
         >
           {toast}
         </div>

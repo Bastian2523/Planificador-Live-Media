@@ -6,31 +6,44 @@
   --font-sans: "DM Sans", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 
-  /* Black Blueberry (#2D2D44) Harmonized Neutral Scale */
-  --color-slate-50: #f5f5fb;
-  --color-slate-100: #ebebf5;
-  --color-slate-200: #d8d8ea;
-  --color-slate-300: #babad6;
-  --color-slate-400: #9090b5;
-  --color-slate-500: #6c6c91;
-  --color-slate-600: #4f4f73;
-  --color-slate-700: #454566;
-  --color-slate-800: #393957;
-  --color-slate-900: #2d2d44;
-  --color-slate-950: #222236;
+  /* Latte Silk (#FFF8E6) Warm Editorial Neutral Scale */
+  --color-slate-50: #fff8e6;
+  --color-slate-100: #f7eed6;
+  --color-slate-200: #e8dcc0;
+  --color-slate-300: #d5c5a5;
+  --color-slate-400: #9e8f7b;
+  --color-slate-500: #766758;
+  --color-slate-600: #594b41;
+  --color-slate-700: #453732;
+  --color-slate-800: #362926;
+  --color-slate-900: #261c1a;
+  --color-slate-950: #1b1312;
 
-  /* Luminous Aqua / Cyan Accent (#AWSMCOLOR268) */
-  --color-aqua-50: #ecfeff;
-  --color-aqua-100: #cffafe;
-  --color-aqua-200: #a5f3fc;
-  --color-aqua-300: #6ef0f0;
-  --color-aqua-400: #33e2e2;
-  --color-aqua-500: #16c5c8;
-  --color-aqua-600: #0d99a2;
-  --color-aqua-700: #0c7782;
-  --color-aqua-800: #115e69;
-  --color-aqua-900: #164e5a;
-  --color-aqua-950: #183644;
+  /* Primal Crimson (#940501) Primary Brand & CasaLinda Scale */
+  --color-crimson-50: #fef2f2;
+  --color-crimson-100: #fde2e1;
+  --color-crimson-200: #fac5c3;
+  --color-crimson-300: #f49b98;
+  --color-crimson-400: #e86b66;
+  --color-crimson-500: #c8332e;
+  --color-crimson-600: #a8120e;
+  --color-crimson-700: #940501;
+  --color-crimson-800: #780401;
+  --color-crimson-900: #5c0301;
+  --color-crimson-950: #3d0403;
+
+  /* Cloudlight Periwinkle (#95BBEA) Secondary Brand & MultiMark Scale */
+  --color-periwinkle-50: #f2f7fd;
+  --color-periwinkle-100: #e2eefb;
+  --color-periwinkle-200: #c5ddf7;
+  --color-periwinkle-300: #95bbea;
+  --color-periwinkle-400: #6b9ee0;
+  --color-periwinkle-500: #467fd1;
+  --color-periwinkle-600: #2e62b5;
+  --color-periwinkle-700: #234e94;
+  --color-periwinkle-800: #1d3f78;
+  --color-periwinkle-900: #193460;
+  --color-periwinkle-950: #14243e;
 }
 
 @layer base {
@@ -44,13 +57,13 @@
 
   body {
     font-family: var(--font-sans);
-    background-color: #f5f5fb;
-    color: #2d2d44;
+    background-color: #fff8e6;
+    color: #261c1a;
   }
 
   .dark body {
-    background-color: #222236;
-    color: #f0f0fa;
+    background-color: #1b1312;
+    color: #fff8e6;
   }
 
   h1, h2, h3, h4 {
@@ -62,7 +75,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Subtle custom scrollbars for Black Blueberry light & dark themes */
+/* Subtle custom scrollbars harmonized with Latte Silk & Espresso Dark */
 ::-webkit-scrollbar {
   width: 7px;
   height: 7px;
@@ -71,16 +84,16 @@
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: #babad6;
+  background: #d5c5a5;
   border-radius: 4px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #9090b5;
+  background: #b8a585;
 }
 
 .dark ::-webkit-scrollbar-thumb {
-  background: #454566;
+  background: #453732;
 }
 .dark ::-webkit-scrollbar-thumb:hover {
-  background: #5c5c85;
+  background: #5c4943;
 }

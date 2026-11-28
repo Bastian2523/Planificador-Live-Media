@@ -57,22 +57,22 @@ export const NetworkIcon: React.FC<NetworkIconProps> = ({
 export function getAccountStyles(account: AccountId) {
   if (account === 'casalinda') {
     return {
-      text: 'text-rose-700 dark:text-rose-300',
-      subtleBg: 'bg-rose-50/80 dark:bg-rose-500/15',
-      hoverBg: 'hover:bg-rose-50 dark:hover:bg-rose-500/25',
-      border: 'border-rose-200 dark:border-rose-400/35',
-      activeBorder: 'border-rose-600 dark:border-rose-400',
-      solidBg: 'bg-rose-700 dark:bg-rose-500',
-      mutedText: 'text-rose-800/80 dark:text-rose-200/85',
+      text: 'text-crimson-700 dark:text-crimson-300',
+      subtleBg: 'bg-crimson-50/90 dark:bg-crimson-700/25',
+      hoverBg: 'hover:bg-crimson-100/70 dark:hover:bg-crimson-700/35',
+      border: 'border-crimson-200 dark:border-crimson-400/40',
+      activeBorder: 'border-crimson-700 dark:border-crimson-300',
+      solidBg: 'bg-crimson-700 dark:bg-crimson-500',
+      mutedText: 'text-crimson-800/85 dark:text-crimson-200/85',
     };
   }
   return {
-    text: 'text-aqua-700 dark:text-aqua-400',
-    subtleBg: 'bg-aqua-50/80 dark:bg-aqua-400/14',
-    hoverBg: 'hover:bg-aqua-50 dark:hover:bg-aqua-400/24',
-    border: 'border-aqua-200 dark:border-aqua-400/35',
-    activeBorder: 'border-aqua-600 dark:border-aqua-400',
-    solidBg: 'bg-aqua-600 dark:bg-aqua-400',
-    mutedText: 'text-aqua-800/85 dark:text-aqua-200/85',
+    text: 'text-periwinkle-700 dark:text-periwinkle-300',
+    subtleBg: 'bg-periwinkle-100/75 dark:bg-periwinkle-300/15',
+    hoverBg: 'hover:bg-periwinkle-100 dark:hover:bg-periwinkle-300/25',
+    border: 'border-periwinkle-300 dark:border-periwinkle-300/40',
+    activeBorder: 'border-periwinkle-600 dark:border-periwinkle-300',
+    solidBg: 'bg-periwinkle-600 dark:bg-periwinkle-300',
+    mutedText: 'text-periwinkle-800/85 dark:text-periwinkle-200/85',
   };
 }

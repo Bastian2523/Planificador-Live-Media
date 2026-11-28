@@ -150,15 +150,15 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
       <div className="w-full max-w-md mx-auto my-auto py-8">
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-6 sm:p-8 space-y-6">
           <div className="space-y-1.5">
-            <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-aqua-400">
+            <h1 className="text-xl font-bold tracking-tight text-crimson-700 dark:text-periwinkle-300">
               Cronograma Live
             </h1>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              <span className="font-medium text-rose-700 dark:text-rose-300">CasaLinda</span>
+              <span className="font-medium text-crimson-700 dark:text-crimson-300">CasaLinda</span>
               <span aria-hidden="true" className="mx-1.5 text-slate-300 dark:text-slate-700">
                 ·
               </span>
-              <span className="font-medium text-aqua-700 dark:text-aqua-400">MultiMark</span>
+              <span className="font-medium text-periwinkle-700 dark:text-periwinkle-300">MultiMark</span>
               <span aria-hidden="true" className="mx-1.5 text-slate-300 dark:text-slate-700">
                 ·
               </span>
@@ -256,7 +256,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
               <button
                 type="submit"
                 disabled={busy}
-                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-aqua-300 dark:text-slate-950 bg-slate-900 dark:bg-aqua-400 rounded-md hover:bg-slate-800 dark:hover:bg-aqua-300 disabled:opacity-50 transition-colors cursor-pointer"
+                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-slate-50 dark:text-slate-950 bg-crimson-700 dark:bg-periwinkle-300 rounded-md hover:bg-crimson-800 dark:hover:bg-periwinkle-200 disabled:opacity-50 transition-colors cursor-pointer"
               >
                 <LogIn className="w-4 h-4" />
                 <span>{busy ? 'Ingresando…' : 'Ingresar'}</span>
@@ -286,7 +286,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
               <button
                 type="submit"
                 disabled={busy}
-                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-aqua-300 dark:text-slate-950 bg-slate-900 dark:bg-aqua-400 rounded-md hover:bg-slate-800 dark:hover:bg-aqua-300 disabled:opacity-50 transition-colors cursor-pointer"
+                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-slate-50 dark:text-slate-950 bg-crimson-700 dark:bg-periwinkle-300 rounded-md hover:bg-crimson-800 dark:hover:bg-periwinkle-200 disabled:opacity-50 transition-colors cursor-pointer"
               >
                 <KeyRound className="w-4 h-4" />
                 <span>{busy ? 'Enviando…' : 'Enviar enlace de recuperación'}</span>
@@ -393,7 +393,7 @@ export const EmailVerificationGate: React.FC<EmailVerificationGateProps> = ({
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex items-center justify-center p-4">
       <div className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-6 sm:p-8 space-y-5">
         <div className="flex items-center gap-2.5 text-slate-900 dark:text-slate-100">
-          <MailCheck className="w-5 h-5 text-aqua-600 dark:text-aqua-400 shrink-0" />
+          <MailCheck className="w-5 h-5 text-crimson-700 dark:text-periwinkle-300 shrink-0" />
           <h1 className="text-base font-bold">Verifica tu correo electrónico</h1>
         </div>
 
@@ -422,7 +422,7 @@ export const EmailVerificationGate: React.FC<EmailVerificationGateProps> = ({
             type="button"
             onClick={handleCheckVerified}
             disabled={busy}
-            className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold text-aqua-300 dark:text-slate-950 bg-slate-900 dark:bg-aqua-400 rounded-md hover:bg-slate-800 dark:hover:bg-aqua-300 disabled:opacity-50 transition-colors cursor-pointer"
+            className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold text-slate-50 dark:text-slate-950 bg-crimson-700 dark:bg-periwinkle-300 rounded-md hover:bg-crimson-800 dark:hover:bg-periwinkle-200 disabled:opacity-50 transition-colors cursor-pointer"
           >
             <RefreshCw className="w-3.5 h-3.5" />
             <span>{busy ? 'Comprobando…' : 'Ya verifiqué, ingresar'}</span>
@@ -496,7 +496,7 @@ export const UnauthorizedAccessGate: React.FC<UnauthorizedAccessGateProps> = ({
         <button
           type="button"
           onClick={onSignOut}
-          className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold text-aqua-300 dark:text-slate-950 bg-slate-900 dark:bg-aqua-400 rounded-md hover:bg-slate-800 dark:hover:bg-aqua-300 transition-colors cursor-pointer"
+          className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold text-slate-50 dark:text-slate-950 bg-crimson-700 dark:bg-periwinkle-300 rounded-md hover:bg-crimson-800 dark:hover:bg-periwinkle-200 transition-colors cursor-pointer"
         >
           <LogOut className="w-3.5 h-3.5" />
           <span>Cerrar sesión y cambiar de cuenta</span>
