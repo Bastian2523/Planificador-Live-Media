@@ -20,6 +20,54 @@ interface PayrollAndTeamViewProps {
   onDeleteStore: (storeName: string) => void;
 }
 
+const HostNameInput: React.FC<{
+  value: string;
+  onCommit: (nextName: string) => void;
+}> = ({ value, onCommit }) => {
+  const [draft, setDraft] = useState(value);
+
+  React.useEffect(() => {
+    setDraft(value);
+  }, [value]);
+
+  const commit = () => {
+    const trimmed = draft.trim().slice(0, 80);
+    if (!trimmed) {
+      setDraft(value);
+      return;
+    }
+    if (trimmed !== value) {
+      onCommit(trimmed);
+    }
+  };
+
+  return (
+    <div className="relative inline-flex items-center">
+      <input
+        type="text"
+        maxLength={80}
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') {
+            e.currentTarget.blur();
+          } else if (e.key === 'Escape') {
+            setDraft(value);
+            e.currentTarget.blur();
+          }
+        }}
+        aria-label={`Editar nombre de ${value}`}
+        className="w-48 pr-7 pl-2.5 py-1.5 text-xs font-semibold text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-md hover:border-slate-300 dark:hover:border-slate-600 focus:outline-none focus:ring-2 focus:ring-slate-900 dark:focus:ring-slate-300 focus:border-slate-900 dark:focus:border-slate-400"
+      />
+      <Pencil
+        className="w-3 h-3 text-slate-400 dark:text-slate-500 absolute right-2.5 pointer-events-none"
+        aria-hidden="true"
+      />
+    </div>
+  );
+};
+
 export const PayrollAndTeamView: React.FC<PayrollAndTeamViewProps> = ({
   weekSessions,
   decemberSessions,
@@ -201,24 +249,15 @@ export const PayrollAndTeamView: React.FC<PayrollAndTeamViewProps> = ({
                   >
                     {/* Inline Editable Name */}
                     <td className="py-2.5 px-5 whitespace-nowrap">
-                      <div className="relative inline-flex items-center">
-                        <input
-                          type="text"
-                          value={host.name}
-                          onChange={(e) =>
-                            onUpdateHost({
-                              ...host,
-                              name: e.target.value,
-                            })
-                          }
-                          aria-label={`Editar nombre de ${host.name}`}
-                          className="w-48 pr-7 pl-2.5 py-1.5 text-xs font-semibold text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-md hover:border-slate-300 dark:hover:border-slate-600 focus:outline-none focus:ring-2 focus:ring-slate-900 dark:focus:ring-slate-300 focus:border-slate-900 dark:focus:border-slate-400"
-                        />
-                        <Pencil
-                          className="w-3 h-3 text-slate-400 dark:text-slate-500 absolute right-2.5 pointer-events-none"
-                          aria-hidden="true"
-                        />
-                      </div>
+                      <HostNameInput
+                        value={host.name}
+                        onCommit={(nextName) =>
+                          onUpdateHost({
+                            ...host,
+                            name: nextName,
+                          })
+                        }
+                      />
                     </td>
 
                     <td className="py-2.5 px-3 whitespace-nowrap">

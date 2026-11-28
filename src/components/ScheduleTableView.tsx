@@ -32,6 +32,7 @@ interface ScheduleTableViewProps {
   onDeleteSession: (sessionId: string) => void;
   onCreateNew: () => void;
   onExportCSV: () => void;
+  readOnly?: boolean;
 }
 
 type SortKey = 'date' | 'host' | 'account' | 'store' | 'hours';
@@ -46,6 +47,7 @@ export const ScheduleTableView: React.FC<ScheduleTableViewProps> = ({
   onDeleteSession,
   onCreateNew,
   onExportCSV,
+  readOnly = false,
 }) => {
   const [search, setSearch] = useState('');
   const [sortKey, setSortKey] = useState<SortKey>('date');
@@ -145,10 +147,14 @@ export const ScheduleTableView: React.FC<ScheduleTableViewProps> = ({
             <span className="font-mono font-medium text-slate-700 dark:text-slate-200">
               {formatHours(totalHours)}
             </span>
-            <span aria-hidden="true"> · </span>
-            <span className="font-mono font-medium text-slate-900 dark:text-slate-100">
-              {formatCurrencyPEN(totalCost)}
-            </span>
+            {!readOnly && (
+              <>
+                <span aria-hidden="true"> · </span>
+                <span className="font-mono font-medium text-slate-900 dark:text-slate-100">
+                  {formatCurrencyPEN(totalCost)}
+                </span>
+              </>
+            )}
           </div>
 
           <button
@@ -177,7 +183,7 @@ export const ScheduleTableView: React.FC<ScheduleTableViewProps> = ({
               ? 'Programa el primer live para CasaLinda o MultiMark en TikTok, Instagram o Facebook.'
               : 'Prueba limpiando la búsqueda o ajustando los filtros laterales.'}
           </p>
-          {sessions.length === 0 && (
+          {sessions.length === 0 && !readOnly && (
             <button
               type="button"
               onClick={onCreateNew}
@@ -243,9 +249,9 @@ export const ScheduleTableView: React.FC<ScheduleTableViewProps> = ({
                     <ArrowUpDown className="w-3 h-3" />
                   </button>
                 </th>
-                <th className="py-2.5 px-3 text-right">Importe</th>
+                {!readOnly && <th className="py-2.5 px-3 text-right">Importe</th>}
                 <th className="py-2.5 px-3">Control de cruce</th>
-                <th className="py-2.5 px-4 text-right">Acciones</th>
+                {!readOnly && <th className="py-2.5 px-4 text-right">Acciones</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70 text-sm">
@@ -307,17 +313,19 @@ export const ScheduleTableView: React.FC<ScheduleTableViewProps> = ({
                       {formatHours(hours)}
                     </td>
 
-                    <td className="py-2.5 px-3 text-right font-mono text-xs font-medium tabular-nums whitespace-nowrap">
-                      {isPaid ? (
-                        <span className="text-slate-900 dark:text-slate-100">
-                          {formatCurrencyPEN(amount)}
-                        </span>
-                      ) : (
-                        <span className="text-slate-400 dark:text-slate-500 font-sans font-normal">
-                          Sin pago
-                        </span>
-                      )}
-                    </td>
+                    {!readOnly && (
+                      <td className="py-2.5 px-3 text-right font-mono text-xs font-medium tabular-nums whitespace-nowrap">
+                        {isPaid ? (
+                          <span className="text-slate-900 dark:text-slate-100">
+                            {formatCurrencyPEN(amount)}
+                          </span>
+                        ) : (
+                          <span className="text-slate-400 dark:text-slate-500 font-sans font-normal">
+                            Sin pago
+                          </span>
+                        )}
+                      </td>
+                    )}
 
                     <td className="py-2.5 px-3 whitespace-nowrap">
                       {hasError ? (
@@ -344,34 +352,36 @@ export const ScheduleTableView: React.FC<ScheduleTableViewProps> = ({
                       )}
                     </td>
 
-                    <td className="py-2.5 px-4 text-right whitespace-nowrap">
-                      <div className="inline-flex items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={() => onSelectSession(session)}
-                          title="Editar live"
-                          className="p-1.5 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 rounded transition-colors cursor-pointer"
-                        >
-                          <Pencil className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onDuplicateSession(session)}
-                          title="Duplicar al día siguiente"
-                          className="p-1.5 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 rounded transition-colors cursor-pointer"
-                        >
-                          <Copy className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onDeleteSession(session.id)}
-                          title="Eliminar live"
-                          className="p-1.5 text-slate-500 dark:text-slate-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/50 rounded transition-colors cursor-pointer"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </td>
+                    {!readOnly && (
+                      <td className="py-2.5 px-4 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => onSelectSession(session)}
+                            title="Editar live"
+                            className="p-1.5 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 rounded transition-colors cursor-pointer"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onDuplicateSession(session)}
+                            title="Duplicar al día siguiente"
+                            className="p-1.5 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 rounded transition-colors cursor-pointer"
+                          >
+                            <Copy className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onDeleteSession(session.id)}
+                            title="Eliminar live"
+                            className="p-1.5 text-slate-500 dark:text-slate-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/50 rounded transition-colors cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </td>
+                    )}
                   </tr>
                 );
               })}

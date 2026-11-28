@@ -32,6 +32,7 @@ interface ChannelMatrixViewProps {
     account: AccountId,
     network: SocialNetwork
   ) => void;
+  readOnly?: boolean;
 }
 
 const DAY_HOURS = Array.from({ length: 16 }, (_, i) => 8 + i); // 08:00 to 23:00
@@ -43,6 +44,7 @@ export const ChannelMatrixView: React.FC<ChannelMatrixViewProps> = ({
   conflictsMap,
   onSelectSession,
   onQuickCreateForChannel,
+  readOnly = false,
 }) => {
   const [subMode, setSubMode] = useState<'day_timeline' | 'week_grid'>('day_timeline');
   const [selectedDayIndex, setSelectedDayIndex] = useState<number>(0);
@@ -183,11 +185,19 @@ export const ChannelMatrixView: React.FC<ChannelMatrixViewProps> = ({
 
                     {/* Timeline Track */}
                     <div className="relative h-[68px]">
-                      {/* Background hourly clickable cells */}
+                      {/* Background hourly cells */}
                       <div className="grid grid-cols-16 h-full">
                         {DAY_HOURS.map((h) => {
                           const startStr = `${String(h).padStart(2, '0')}:00`;
                           const endStr = `${String(Math.min(24, h + 2)).padStart(2, '0')}:00`;
+                          if (readOnly) {
+                            return (
+                              <div
+                                key={h}
+                                className="border-r last:border-r-0 border-slate-100 dark:border-slate-800/70"
+                              />
+                            );
+                          }
                           return (
                             <button
                               key={h}
@@ -226,12 +236,17 @@ export const ChannelMatrixView: React.FC<ChannelMatrixViewProps> = ({
                           <button
                             key={session.id}
                             type="button"
-                            onClick={() => onSelectSession(session)}
+                            disabled={readOnly}
+                            onClick={() => {
+                              if (!readOnly) onSelectSession(session);
+                            }}
                             style={{
                               left: `calc(${leftPct}% + 2px)`,
                               width: `calc(${widthPct}% - 4px)`,
                             }}
-                            className={`absolute top-2 bottom-2 z-[2] rounded-md border px-2.5 py-1 text-left transition-colors overflow-hidden flex flex-col justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 dark:focus-visible:ring-slate-200 ${
+                            className={`absolute top-2 bottom-2 z-[2] rounded-md border px-2.5 py-1 text-left transition-colors overflow-hidden flex flex-col justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 dark:focus-visible:ring-slate-200 ${
+                              readOnly ? 'cursor-default' : 'cursor-pointer'
+                            } ${
                               hasError
                                 ? 'bg-red-50 dark:bg-red-950/60 border-red-500 text-red-950 dark:text-red-100 hover:bg-red-100 dark:hover:bg-red-950/80'
                                 : `${styles.subtleBg} ${styles.border} ${styles.hoverBg} text-slate-900 dark:text-slate-100`
@@ -268,7 +283,9 @@ export const ChannelMatrixView: React.FC<ChannelMatrixViewProps> = ({
               Mapa semanal por canal (CasaLinda y MultiMark)
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              Revisa qué días y horarios está cubierto cada canal. Haz clic en cualquier celda libre para añadir un live.
+              {readOnly
+                ? 'Revisa qué días y horarios está cubierto cada canal.'
+                : 'Revisa qué días y horarios está cubierto cada canal. Haz clic en cualquier celda libre para añadir un live.'}
             </p>
           </div>
           <div className="overflow-x-auto">
@@ -343,8 +360,13 @@ export const ChannelMatrixView: React.FC<ChannelMatrixViewProps> = ({
                                   <button
                                     key={session.id}
                                     type="button"
-                                    onClick={() => onSelectSession(session)}
-                                    className={`w-full rounded border px-2 py-1.5 text-left transition-colors cursor-pointer ${
+                                    disabled={readOnly}
+                                    onClick={() => {
+                                      if (!readOnly) onSelectSession(session);
+                                    }}
+                                    className={`w-full rounded border px-2 py-1.5 text-left transition-colors ${
+                                      readOnly ? 'cursor-default' : 'cursor-pointer'
+                                    } ${
                                       hasError
                                         ? 'bg-red-50 dark:bg-red-950/60 border-red-400 text-red-950 dark:text-red-100'
                                         : `${styles.subtleBg} ${styles.border} ${styles.hoverBg}`
@@ -363,22 +385,29 @@ export const ChannelMatrixView: React.FC<ChannelMatrixViewProps> = ({
                                 );
                               })}
 
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  onQuickCreateForChannel(
-                                    dateISO,
-                                    '14:00',
-                                    '16:00',
-                                    account,
-                                    network
-                                  )
-                                }
-                                className="w-full py-1.5 px-2 rounded border border-dashed border-slate-200 dark:border-slate-700 text-[11px] text-slate-400 dark:text-slate-500 hover:text-slate-700 dark:hover:text-slate-200 hover:border-slate-400 dark:hover:border-slate-500 hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors flex items-center justify-center gap-1 cursor-pointer"
-                              >
-                                <Plus className="w-3 h-3" />
-                                <span>{cellSessions.length === 0 ? 'Libre' : 'Añadir'}</span>
-                              </button>
+                              {!readOnly && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    onQuickCreateForChannel(
+                                      dateISO,
+                                      '14:00',
+                                      '16:00',
+                                      account,
+                                      network
+                                    )
+                                  }
+                                  className="w-full py-1.5 px-2 rounded border border-dashed border-slate-200 dark:border-slate-700 text-[11px] text-slate-400 dark:text-slate-500 hover:text-slate-700 dark:hover:text-slate-200 hover:border-slate-400 dark:hover:border-slate-500 hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors flex items-center justify-center gap-1 cursor-pointer"
+                                >
+                                  <Plus className="w-3 h-3" />
+                                  <span>{cellSessions.length === 0 ? 'Libre' : 'Añadir'}</span>
+                                </button>
+                              )}
+                              {readOnly && cellSessions.length === 0 && (
+                                <div className="py-1.5 px-2 text-center text-[11px] text-slate-400 dark:text-slate-600">
+                                  Libre
+                                </div>
+                              )}
                             </div>
                           </td>
                         );

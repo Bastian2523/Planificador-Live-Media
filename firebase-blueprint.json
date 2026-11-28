@@ -1,0 +1,285 @@
+{
+  "entities": {
+    "TeamMember": {
+      "title": "TeamMember",
+      "description": "Usuario autorizado con rol RBAC (admin, editor o viewer) para acceder al cronograma compartido.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID de Firebase Auth del integrante."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Nombre visible del usuario."
+        },
+        "email": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 120,
+          "description": "Correo de inicio de sesión (visible solo para el propietario y administradores)."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin", "editor", "viewer"],
+          "description": "Rol de acceso en la aplicación."
+        },
+        "active": {
+          "type": "boolean",
+          "description": "Permite revocar o reactivar el acceso inmediatamente."
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID del administrador que creó o autorizó la cuenta."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Marca de tiempo de creación del servidor."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Marca de tiempo de última actualización del servidor."
+        }
+      },
+      "required": ["uid", "displayName", "email", "role", "active", "createdBy", "createdAt", "updatedAt"]
+    },
+    "SharedWorkspace": {
+      "title": "SharedWorkspace",
+      "description": "Espacio de trabajo compartido de CasaLinda & MultiMark con tiendas, tema e inicialización.",
+      "type": "object",
+      "properties": {
+        "stores": {
+          "type": "array",
+          "description": "Lista acotada de nombres de tiendas disponibles (1 a 50)."
+        },
+        "theme": {
+          "type": "string",
+          "enum": ["light", "dark"],
+          "description": "Tema por defecto del espacio de trabajo."
+        },
+        "initialized": {
+          "type": "boolean",
+          "description": "Indica si el cronograma inicial ya fue sembrado."
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID del último usuario autorizado que actualizó la configuración."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Marca de tiempo de creación del servidor."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Marca de tiempo de última actualización del servidor."
+        }
+      },
+      "required": ["stores", "theme", "initialized", "updatedBy", "createdAt", "updatedAt"]
+    },
+    "HostProfile": {
+      "title": "HostProfile",
+      "description": "Presentadora o integrante asignable a transmisiones en vivo con tarifa por hora y estado de pago.",
+      "type": "object",
+      "properties": {
+        "workspaceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Identificador del espacio de trabajo padre (main)."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Nombre editable de la presentadora."
+        },
+        "experience": {
+          "type": "string",
+          "enum": ["con_experiencia", "sin_experiencia"],
+          "description": "Nivel de experiencia."
+        },
+        "hourlyRate": {
+          "type": "number",
+          "description": "Tarifa por hora en soles peruanos (0 a 10000)."
+        },
+        "isPaid": {
+          "type": "boolean",
+          "description": "Define si recibe remuneración por hora."
+        },
+        "active": {
+          "type": "boolean",
+          "description": "Estado activo."
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID del usuario que modificó el registro."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Marca de tiempo de creación del servidor."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Marca de tiempo de última actualización del servidor."
+        }
+      },
+      "required": ["workspaceId", "name", "experience", "hourlyRate", "isPaid", "active", "updatedBy", "createdAt", "updatedAt"]
+    },
+    "LiveSession": {
+      "title": "LiveSession",
+      "description": "Transmisión en vivo programada en CasaLinda o MultiMark (TikTok, Instagram o Facebook).",
+      "type": "object",
+      "properties": {
+        "workspaceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Identificador del espacio de trabajo padre (main)."
+        },
+        "date": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "Fecha YYYY-MM-DD."
+        },
+        "startTime": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 5,
+          "pattern": "^\\d{2}:\\d{2}$",
+          "description": "Hora inicio HH:mm."
+        },
+        "endTime": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 5,
+          "pattern": "^\\d{2}:\\d{2}$",
+          "description": "Hora fin HH:mm."
+        },
+        "account": {
+          "type": "string",
+          "enum": ["casalinda", "multimark"],
+          "description": "Cuenta de marca."
+        },
+        "network": {
+          "type": "string",
+          "enum": ["tiktok", "instagram", "facebook"],
+          "description": "Red social."
+        },
+        "hostId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "ID del integrante en hosts."
+        },
+        "store": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Nombre de la tienda."
+        },
+        "notes": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 300,
+          "description": "Notas opcionales."
+        },
+        "allowMultistream": {
+          "type": "boolean",
+          "description": "Permite multitransmisión simultánea desde la misma tienda."
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID del usuario que creó o modificó el live."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Marca de tiempo de creación del servidor."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Marca de tiempo de última actualización del servidor."
+        }
+      },
+      "required": [
+        "workspaceId",
+        "date",
+        "startTime",
+        "endTime",
+        "account",
+        "network",
+        "hostId",
+        "store",
+        "allowMultistream",
+        "updatedBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "LegacyUserWorkspace": {
+      "title": "LegacyUserWorkspace",
+      "description": "Espacio personal previo conservado solo para migración segura del propietario.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        }
+      },
+      "required": ["ownerId"]
+    }
+  },
+  "firestore": {
+    "/teamMembers/{memberId}": {
+      "schema": { "$ref": "#/entities/TeamMember" },
+      "description": "Registro de usuarios autorizados con su rol (admin, editor, viewer) y estado activo."
+    },
+    "/workspaces/{workspaceId}": {
+      "schema": { "$ref": "#/entities/SharedWorkspace" },
+      "description": "Documento raíz del espacio de trabajo compartido (main)."
+    },
+    "/workspaces/{workspaceId}/hosts/{hostId}": {
+      "schema": { "$ref": "#/entities/HostProfile" },
+      "description": "Subcolección de presentadoras y tarifas del espacio compartido."
+    },
+    "/workspaces/{workspaceId}/sessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/LiveSession" },
+      "description": "Subcolección de transmisiones en vivo del espacio compartido."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/LegacyUserWorkspace" },
+      "description": "Colección personal heredada solo accesible por su propietario para migración."
+    }
+  }
+}

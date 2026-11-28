@@ -1,17 +1,21 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { User, onAuthStateChanged, signOut } from 'firebase/auth';
 import {
   AlertTriangle,
   Calendar,
   CalendarRange,
   ChevronLeft,
   ChevronRight,
+  Cloud,
   CopyPlus,
   Download,
   LayoutGrid,
+  LogOut,
   Menu,
   Moon,
   Plus,
   RotateCcw,
+  ShieldCheck,
   Sun,
   Table2,
   Users,
@@ -23,6 +27,8 @@ import {
   HostProfile,
   LiveSession,
   SocialNetwork,
+  TeamMember,
+  UserRole,
   ViewMode,
 } from './types/schedule';
 import {
@@ -53,18 +59,46 @@ import {
   DEFAULT_STORES,
   buildDecemberCampaignSessions,
 } from './data/initialData';
+import { auth } from './firebase';
+import {
+  batchReplaceSessionsInCloud,
+  createHostInCloud,
+  createSessionInCloud,
+  deleteHostInCloud,
+  deleteSessionInCloud,
+  ensureSharedWorkspace,
+  resolveCurrentUserMembership,
+  saveWorkspaceStores,
+  saveWorkspaceTheme,
+  subscribeSharedWorkspace,
+  subscribeTeamMembers,
+  updateHostInCloud,
+  updateSessionInCloud,
+} from './services/firestoreService';
 import { WeeklyCalendarView } from './components/WeeklyCalendarView';
 import { ChannelMatrixView } from './components/ChannelMatrixView';
 import { ScheduleTableView } from './components/ScheduleTableView';
 import { PayrollAndTeamView } from './components/PayrollAndTeamView';
 import { LiveFormDraft, LiveFormModal } from './components/LiveFormModal';
 import { DecemberHoursCharts } from './components/DecemberHoursCharts';
+import {
+  EmailVerificationGate,
+  LoginScreen,
+  UnauthorizedAccessGate,
+} from './components/LoginScreen';
+import { UserManagementView } from './components/UserManagementView';
 
 const STORAGE_KEYS = {
   sessions: 'livegrid_sessions_v2',
   hosts: 'livegrid_hosts_v2',
   stores: 'livegrid_stores_v2',
   theme: 'livegrid_theme_v1',
+};
+
+const ROLE_LABELS: Record<UserRole, string> = {
+  admin: 'Administrador',
+  editor: 'Editor',
+  viewer: 'Solo lectura',
 };
 
 function loadFromStorage<T>(key: string, fallback: () => T): T {
@@ -78,6 +112,19 @@ function loadFromStorage<T>(key: string, fallback: () => T): T {
 }
 
 export default function App() {
+  const [user, setUser] = useState<User | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [verificationTick, setVerificationTick] = useState(0);
+
+  const [currentMember, setCurrentMember] = useState<TeamMember | null>(null);
+  const [membershipLoading, setMembershipLoading] = useState(false);
+  const [membershipResolved, setMembershipResolved] = useState(false);
+
+  const [teamMembers, setTeamMembers] = useState<TeamMember[]>([]);
+  const [cloudSyncing, setCloudSyncing] = useState(false);
+  const [cloudError, setCloudError] = useState<Error | null>(null);
+  const [authBusy, setAuthBusy] = useState(false);
+
   const [isDark, setIsDark] = useState<boolean>(() => {
     try {
       const saved = localStorage.getItem(STORAGE_KEYS.theme);
@@ -105,6 +152,12 @@ export default function App() {
     )
   );
 
+  // Refs to pass latest local snapshot during first-time Admin workspace migration
+  const localSeedRef = useRef({ hosts, stores, sessions, isDark });
+  useEffect(() => {
+    localSeedRef.current = { hosts, stores, sessions, isDark };
+  }, [hosts, stores, sessions, isDark]);
+
   const [filters, setFilters] = useState<FilterState>({
     account: 'all',
     network: 'all',
@@ -128,7 +181,18 @@ export default function App() {
 
   const [toast, setToast] = useState<string | null>(null);
 
-  // Sync Tailwind .dark class on <html> and persist preference
+  // Derived permissions
+  const isAdmin = currentMember?.role === 'admin' && currentMember.active;
+  const canEdit =
+    Boolean(currentMember?.active) &&
+    (currentMember?.role === 'admin' || currentMember?.role === 'editor');
+
+  // Throw fatal Firestore errors to ErrorBoundary for structured diagnosis
+  if (cloudError) {
+    throw cloudError;
+  }
+
+  // Sync Tailwind .dark class on <html> and persist preference locally
   useEffect(() => {
     document.documentElement.classList.toggle('dark', isDark);
     try {
@@ -138,6 +202,139 @@ export default function App() {
     }
   }, [isDark]);
 
+  // Firebase Auth listener
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, (firebaseUser) => {
+      setUser(firebaseUser);
+      setAuthReady(true);
+      if (!firebaseUser) {
+        setCurrentMember(null);
+        setMembershipResolved(false);
+        setMembershipLoading(false);
+        setTeamMembers([]);
+      }
+    });
+    return unsub;
+  }, []);
+
+  // Resolve RBAC membership for verified signed-in user
+  useEffect(() => {
+    if (!authReady || !user || !user.emailVerified) {
+      setCurrentMember(null);
+      setMembershipLoading(false);
+      setMembershipResolved(false);
+      return;
+    }
+
+    let active = true;
+    setMembershipLoading(true);
+    setMembershipResolved(false);
+
+    (async () => {
+      try {
+        const resolved = await resolveCurrentUserMembership(user);
+        if (!active) return;
+        setCurrentMember(resolved);
+        setMembershipResolved(true);
+      } catch (err) {
+        if (active) {
+          setCloudError(err instanceof Error ? err : new Error(String(err)));
+        }
+      } finally {
+        if (active) setMembershipLoading(false);
+      }
+    })();
+
+    return () => {
+      active = false;
+    };
+  }, [authReady, user, verificationTick]);
+
+  // Ensure unauthorized views are never left open after role changes
+  useEffect(() => {
+    if (activeView === 'users' && !isAdmin) {
+      setActiveView('calendar');
+    } else if (activeView === 'team' && !canEdit) {
+      setActiveView('calendar');
+    }
+  }, [activeView, isAdmin, canEdit]);
+
+  // Shared Firestore Workspace bootstrap + real-time listeners
+  useEffect(() => {
+    if (!authReady || !user || !user.emailVerified || !currentMember?.active) {
+      setCloudSyncing(false);
+      return;
+    }
+
+    let active = true;
+    let unsubscribeWorkspace: (() => void) | null = null;
+    let unsubscribeMembers: (() => void) | null = null;
+    setCloudSyncing(true);
+
+    (async () => {
+      try {
+        const snapshot = localSeedRef.current;
+        const created = await ensureSharedWorkspace(
+          user.uid,
+          snapshot.stores,
+          snapshot.hosts,
+          snapshot.sessions,
+          snapshot.isDark ? 'dark' : 'light',
+          currentMember.role === 'admin'
+        );
+
+        if (!active) return;
+
+        if (created) {
+          setToast('Espacio de equipo sincronizado en Firebase Firestore');
+        }
+
+        unsubscribeWorkspace = subscribeSharedWorkspace(
+          {
+            onWorkspace: (ws) => {
+              setStores(ws.stores);
+              setCloudSyncing(false);
+            },
+            onHosts: (cloudHosts) => {
+              if (cloudHosts.length > 0) {
+                setHosts(cloudHosts);
+              }
+            },
+            onSessions: (cloudSessions) => {
+              setSessions(cloudSessions);
+              setCloudSyncing(false);
+            },
+          },
+          (err) => {
+            if (active) setCloudError(err);
+          }
+        );
+
+        if (currentMember.role === 'admin') {
+          unsubscribeMembers = subscribeTeamMembers(
+            (membersList) => {
+              if (active) setTeamMembers(membersList);
+            },
+            (err) => {
+              if (active) setCloudError(err);
+            }
+          );
+        }
+      } catch (err) {
+        if (active) {
+          setCloudError(err instanceof Error ? err : new Error(String(err)));
+        }
+      }
+    })();
+
+    return () => {
+      active = false;
+      if (unsubscribeWorkspace) unsubscribeWorkspace();
+      if (unsubscribeMembers) unsubscribeMembers();
+    };
+  }, [authReady, user, currentMember?.uid, currentMember?.active, currentMember?.role]);
+
+  // Mirror state to localStorage as fast offline cache
   useEffect(() => {
     try {
       localStorage.setItem(STORAGE_KEYS.sessions, JSON.stringify(sessions));
@@ -164,11 +361,34 @@ export default function App() {
 
   useEffect(() => {
     if (!toast) return;
-    const timer = window.setTimeout(() => setToast(null), 3400);
+    const timer = window.setTimeout(() => setToast(null), 3800);
     return () => window.clearTimeout(timer);
   }, [toast]);
 
   const showToast = (msg: string) => setToast(msg);
+
+  const handleSignOut = async () => {
+    setAuthBusy(true);
+    try {
+      await signOut(auth);
+      setActiveView('calendar');
+      setMobileMenuOpen(false);
+    } catch {
+      showToast('Error al cerrar sesión');
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handleToggleTheme = () => {
+    const nextDark = !isDark;
+    setIsDark(nextDark);
+    if (user && canEdit) {
+      saveWorkspaceTheme(user.uid, nextDark ? 'dark' : 'light').catch((err) =>
+        setCloudError(err instanceof Error ? err : new Error(String(err)))
+      );
+    }
+  };
 
   const weekDates = useMemo(() => getWeekDates(weekStart), [weekStart]);
   const weekDateSet = useMemo(() => new Set(weekDates), [weekDates]);
@@ -258,8 +478,51 @@ export default function App() {
     };
   }, [weekSessionsAll, decemberSessionsAll, hostsById, conflictsMap]);
 
-  // Open Modal Helpers
+  // ── Auth & RBAC Access Gates ──
+  if (!authReady || (user && user.emailVerified && (membershipLoading || !membershipResolved))) {
+    return (
+      <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300 flex items-center justify-center p-6">
+        <div className="text-center space-y-2">
+          <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+            Cronograma Live
+          </div>
+          <div className="text-xs text-slate-500 dark:text-slate-400">
+            Verificando acceso…
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (!user) {
+    return <LoginScreen isDark={isDark} onToggleTheme={handleToggleTheme} />;
+  }
+
+  if (!user.emailVerified) {
+    return (
+      <EmailVerificationGate
+        user={user}
+        onVerified={async () => {
+          setVerificationTick((n) => n + 1);
+        }}
+        onSignOut={handleSignOut}
+      />
+    );
+  }
+
+  if (!currentMember || !currentMember.active) {
+    return (
+      <UnauthorizedAccessGate
+        email={user.email || ''}
+        suspended={Boolean(currentMember && !currentMember.active)}
+        onSignOut={handleSignOut}
+      />
+    );
+  }
+
+  // ── Open Modal Helpers ──
   const openCreateModal = (overrides?: Partial<LiveFormDraft>) => {
+    if (!canEdit) return;
     const defaultHost =
       filters.hostId !== 'all'
         ? filters.hostId
@@ -290,6 +553,7 @@ export default function App() {
   };
 
   const openEditModal = (session: LiveSession) => {
+    if (!canEdit) return;
     setModalDraft({
       id: session.id,
       date: session.date,
@@ -305,13 +569,22 @@ export default function App() {
     setModalOpen(true);
   };
 
-  // CRUD Handlers
-  const handleSaveSession = (data: Omit<LiveSession, 'id'> & { id?: string }) => {
+  // ── CRUD Handlers (Shared Cloud Firestore + instant optimistic state) ──
+  const handleSaveSession = async (
+    data: Omit<LiveSession, 'id'> & { id?: string }
+  ) => {
+    if (!canEdit) return;
+    setModalOpen(false);
+
     if (data.id) {
-      setSessions((prev) =>
-        prev.map((s) => (s.id === data.id ? { ...data, id: data.id } : s))
-      );
+      const updated: LiveSession = { ...data, id: data.id };
+      setSessions((prev) => prev.map((s) => (s.id === data.id ? updated : s)));
       showToast('Transmisión actualizada correctamente');
+      try {
+        await updateSessionInCloud(user.uid, updated);
+      } catch (err) {
+        setCloudError(err instanceof Error ? err : new Error(String(err)));
+      }
     } else {
       const newSession: LiveSession = {
         ...data,
@@ -321,17 +594,28 @@ export default function App() {
       showToast(
         `Live programado en ${ACCOUNTS[data.account].name} · ${NETWORKS[data.network].name}`
       );
+      try {
+        await createSessionInCloud(user.uid, newSession);
+      } catch (err) {
+        setCloudError(err instanceof Error ? err : new Error(String(err)));
+      }
     }
-    setModalOpen(false);
   };
 
-  const handleDeleteSession = (sessionId: string) => {
-    setSessions((prev) => prev.filter((s) => s.id !== sessionId));
+  const handleDeleteSession = async (sessionId: string) => {
+    if (!canEdit) return;
     setModalOpen(false);
+    setSessions((prev) => prev.filter((s) => s.id !== sessionId));
     showToast('Transmisión eliminada');
+    try {
+      await deleteSessionInCloud(sessionId);
+    } catch (err) {
+      setCloudError(err instanceof Error ? err : new Error(String(err)));
+    }
   };
 
   const handleDuplicateNextDay = (session: LiveSession) => {
+    if (!canEdit) return;
     const nextDate = formatDateISO(addDays(parseDateISO(session.date), 1));
     openCreateModal({
       date: nextDate,
@@ -346,7 +630,8 @@ export default function App() {
     });
   };
 
-  const handleRepeatThroughDec24 = () => {
+  const handleRepeatThroughDec24 = async () => {
+    if (!canEdit) return;
     if (weekSessionsAll.length === 0) {
       showToast('No hay transmisiones en esta semana para repetir');
       return;
@@ -382,6 +667,10 @@ export default function App() {
       return;
     }
 
+    const idsToDelete = sessions
+      .filter((s) => s.date > weekEndISO && s.date <= DECEMBER_END_ISO)
+      .map((s) => s.id);
+
     setSessions((prev) => [
       ...prev.filter((s) => !(s.date > weekEndISO && s.date <= DECEMBER_END_ISO)),
       ...generated,
@@ -389,9 +678,21 @@ export default function App() {
     showToast(
       `Horario repetido en todo diciembre hasta el 24 dic (${generated.length} lives actualizados)`
     );
+
+    try {
+      await batchReplaceSessionsInCloud(
+        user.uid,
+        idsToDelete,
+        generated,
+        hosts[0]?.id || DEFAULT_HOSTS[0].id
+      );
+    } catch (err) {
+      setCloudError(err instanceof Error ? err : new Error(String(err)));
+    }
   };
 
-  const handleCopyWeekForward = () => {
+  const handleCopyWeekForward = async () => {
+    if (!canEdit) return;
     if (weekSessionsAll.length === 0) {
       showToast('No hay transmisiones en esta semana para copiar');
       return;
@@ -406,10 +707,32 @@ export default function App() {
     setSessions((prev) => [...prev, ...cloned]);
     setWeekStart(nextWeekStart);
     showToast(`Semana copiada (${cloned.length} lives añadidos)`);
+
+    try {
+      await batchReplaceSessionsInCloud(
+        user.uid,
+        [],
+        cloned,
+        hosts[0]?.id || DEFAULT_HOSTS[0].id
+      );
+    } catch (err) {
+      setCloudError(err instanceof Error ? err : new Error(String(err)));
+    }
   };
 
-  const handleRestoreDecemberTemplate = () => {
-    const seeded = buildDecemberCampaignSessions(CAMPAIGN_YEAR);
+  const handleRestoreDecemberTemplate = async () => {
+    if (!canEdit) return;
+    const existingHostIds = new Set(hosts.map((h) => h.id));
+    const fallbackHostId = hosts[0]?.id || DEFAULT_HOSTS[0].id;
+    const seeded = buildDecemberCampaignSessions(CAMPAIGN_YEAR).map((s) => ({
+      ...s,
+      hostId: existingHostIds.has(s.hostId) ? s.hostId : fallbackHostId,
+    }));
+
+    const idsToDelete = sessions
+      .filter((s) => s.date >= DECEMBER_START_ISO && s.date <= DECEMBER_END_ISO)
+      .map((s) => s.id);
+
     setSessions((prev) => [
       ...prev.filter(
         (s) => s.date < DECEMBER_START_ISO || s.date > DECEMBER_END_ISO
@@ -418,25 +741,51 @@ export default function App() {
     ]);
     setWeekStart(DECEMBER_START_WEEK_MONDAY);
     showToast('Cronograma base de diciembre (1 al 24 dic) restaurado');
+
+    try {
+      await batchReplaceSessionsInCloud(user.uid, idsToDelete, seeded, fallbackHostId);
+    } catch (err) {
+      setCloudError(err instanceof Error ? err : new Error(String(err)));
+    }
   };
 
-  // Team & Store Handlers
-  const handleAddHost = (hostData: Omit<HostProfile, 'id'>) => {
+  // ── Team & Store Handlers ──
+  const handleAddHost = async (hostData: Omit<HostProfile, 'id'>) => {
+    if (!canEdit) return;
     const newHost: HostProfile = {
       ...hostData,
       id: `host-${Date.now()}`,
     };
     setHosts((prev) => [...prev, newHost]);
     showToast(`${newHost.name} agregado al equipo`);
+
+    try {
+      await createHostInCloud(user.uid, newHost);
+    } catch (err) {
+      setCloudError(err instanceof Error ? err : new Error(String(err)));
+    }
   };
 
-  const handleUpdateHost = (updated: HostProfile) => {
-    setHosts((prev) => prev.map((h) => (h.id === updated.id ? updated : h)));
+  const handleUpdateHost = async (updated: HostProfile) => {
+    if (!canEdit) return;
+    const cleanHost: HostProfile = {
+      ...updated,
+      name: updated.name.trim().slice(0, 80) || 'Sin nombre',
+    };
+    setHosts((prev) => prev.map((h) => (h.id === cleanHost.id ? cleanHost : h)));
+
+    try {
+      await updateHostInCloud(user.uid, cleanHost);
+    } catch (err) {
+      setCloudError(err instanceof Error ? err : new Error(String(err)));
+    }
   };
 
-  const handleDeleteHost = (hostId: string) => {
-    if (hosts.length <= 1) return;
+  const handleDeleteHost = async (hostId: string) => {
+    if (!canEdit || hosts.length <= 1) return;
     const fallbackHost = hosts.find((h) => h.id !== hostId);
+    const affectedSessions = sessions.filter((s) => s.hostId === hostId);
+
     setHosts((prev) => prev.filter((h) => h.id !== hostId));
     if (fallbackHost) {
       setSessions((prev) =>
@@ -447,27 +796,66 @@ export default function App() {
       setFilters((f) => ({ ...f, hostId: 'all' }));
     }
     showToast('Integrante eliminado');
+
+    try {
+      await deleteHostInCloud(
+        user.uid,
+        hostId,
+        fallbackHost?.id,
+        affectedSessions
+      );
+    } catch (err) {
+      setCloudError(err instanceof Error ? err : new Error(String(err)));
+    }
   };
 
-  const handleAddStore = (storeName: string) => {
-    setStores((prev) => [...prev, storeName]);
-    showToast(`Tienda "${storeName}" agregada`);
+  const handleAddStore = async (storeName: string) => {
+    if (!canEdit) return;
+    const cleaned = storeName.trim().slice(0, 80);
+    if (!cleaned) return;
+    const nextStores = [...stores, cleaned];
+    setStores(nextStores);
+    showToast(`Tienda "${cleaned}" agregada`);
+
+    try {
+      await saveWorkspaceStores(user.uid, nextStores);
+    } catch (err) {
+      setCloudError(err instanceof Error ? err : new Error(String(err)));
+    }
   };
 
-  const handleDeleteStore = (storeName: string) => {
-    if (stores.length <= 1) return;
-    setStores((prev) => prev.filter((s) => s !== storeName));
+  const handleDeleteStore = async (storeName: string) => {
+    if (!canEdit || stores.length <= 1) return;
+    const nextStores = stores.filter((s) => s !== storeName);
+    setStores(nextStores);
     if (filters.store === storeName) {
       setFilters((f) => ({ ...f, store: 'all' }));
     }
     showToast(`Tienda "${storeName}" quitada`);
+
+    try {
+      await saveWorkspaceStores(user.uid, nextStores);
+    } catch (err) {
+      setCloudError(err instanceof Error ? err : new Error(String(err)));
+    }
   };
 
   const navItems: { id: ViewMode; label: string; icon: React.ReactNode }[] = [
     { id: 'calendar', label: 'Calendario semanal', icon: <Calendar className="w-4 h-4" /> },
     { id: 'matrix', label: 'Matriz 6 canales', icon: <LayoutGrid className="w-4 h-4" /> },
     { id: 'table', label: 'Tabla cronograma', icon: <Table2 className="w-4 h-4" /> },
-    { id: 'team', label: 'Personal y pagos', icon: <Users className="w-4 h-4" /> },
+    ...(canEdit
+      ? [{ id: 'team' as ViewMode, label: 'Personal y pagos', icon: <Users className="w-4 h-4" /> }]
+      : []),
+    ...(isAdmin
+      ? [
+          {
+            id: 'users' as ViewMode,
+            label: 'Usuarios y accesos',
+            icon: <ShieldCheck className="w-4 h-4" />,
+          },
+        ]
+      : []),
   ];
 
   const activeNavTitle =
@@ -520,7 +908,7 @@ export default function App() {
             type="button"
             role="switch"
             aria-checked={isDark}
-            onClick={() => setIsDark((prev) => !prev)}
+            onClick={handleToggleTheme}
             className="w-full flex items-center justify-between gap-2 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-md transition-colors cursor-pointer"
           >
             <span className="inline-flex items-center gap-2">
@@ -726,22 +1114,26 @@ export default function App() {
           <div className="text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">
             Acciones de cronograma
           </div>
-          <button
-            type="button"
-            onClick={handleRepeatThroughDec24}
-            className="w-full flex items-center gap-2 px-2.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-md transition-colors text-left cursor-pointer"
-          >
-            <CalendarRange className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" />
-            <span>Repetir semana hasta 24 dic</span>
-          </button>
-          <button
-            type="button"
-            onClick={handleCopyWeekForward}
-            className="w-full flex items-center gap-2 px-2.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-md transition-colors text-left cursor-pointer"
-          >
-            <CopyPlus className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" />
-            <span>Copiar a semana siguiente</span>
-          </button>
+          {canEdit && (
+            <>
+              <button
+                type="button"
+                onClick={handleRepeatThroughDec24}
+                className="w-full flex items-center gap-2 px-2.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-md transition-colors text-left cursor-pointer"
+              >
+                <CalendarRange className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" />
+                <span>Repetir semana hasta 24 dic</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleCopyWeekForward}
+                className="w-full flex items-center gap-2 px-2.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-md transition-colors text-left cursor-pointer"
+              >
+                <CopyPlus className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" />
+                <span>Copiar a semana siguiente</span>
+              </button>
+            </>
+          )}
           <button
             type="button"
             onClick={() =>
@@ -752,34 +1144,47 @@ export default function App() {
             <Download className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" />
             <span>Exportar diciembre (CSV)</span>
           </button>
-          <button
-            type="button"
-            onClick={handleRestoreDecemberTemplate}
-            className="w-full flex items-center gap-2 px-2.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-md transition-colors text-left cursor-pointer"
-          >
-            <RotateCcw className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" />
-            <span>Restaurar Dic (1–24)</span>
-          </button>
+          {canEdit && (
+            <button
+              type="button"
+              onClick={handleRestoreDecemberTemplate}
+              className="w-full flex items-center gap-2 px-2.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-md transition-colors text-left cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" />
+              <span>Restaurar Dic (1–24)</span>
+            </button>
+          )}
         </div>
       </div>
 
-      {/* Quick shortcut to rename hosts */}
-      <div className="p-3.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/50">
-        <button
-          type="button"
-          onClick={() => {
-            setActiveView('team');
-            setMobileMenuOpen(false);
-          }}
-          className="w-full text-left text-xs text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 transition-colors cursor-pointer"
-        >
-          <span className="font-semibold text-slate-900 dark:text-slate-100">
-            Cambiar nombres y tarifas
-          </span>
-          <span className="block text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-            Edita Chica 1 (S/ 20), Chica 2 (S/ 50) y Angelica (sin pago)
-          </span>
-        </button>
+      {/* Authenticated Account & Cloud Sync Footer */}
+      <div className="p-3.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/60">
+        <div className="space-y-2">
+          <div className="min-w-0">
+            <div className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
+              {currentMember.displayName}
+            </div>
+            <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+              <span>{ROLE_LABELS[currentMember.role]}</span>
+              <span aria-hidden="true" className="mx-1 text-slate-300 dark:text-slate-700">
+                ·
+              </span>
+              <span className="text-emerald-700 dark:text-emerald-400 inline-flex items-center gap-1">
+                <Cloud className="w-3 h-3 shrink-0" />
+                {cloudSyncing ? 'Sincronizando…' : 'Firebase'}
+              </span>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={handleSignOut}
+            disabled={authBusy}
+            className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50 transition-colors cursor-pointer"
+          >
+            <LogOut className="w-3.5 h-3.5" />
+            <span>Cerrar sesión</span>
+          </button>
+        </div>
       </div>
     </div>
   );
@@ -827,117 +1232,133 @@ export default function App() {
           </div>
 
           {/* Center: Week Navigation */}
-          <div className="flex items-center gap-1.5 shrink-0">
-            <button
-              type="button"
-              onClick={() => setWeekStart((prev) => addDays(prev, -7))}
-              aria-label="Semana anterior"
-              className="p-1.5 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-md transition-colors cursor-pointer"
-            >
-              <ChevronLeft className="w-4 h-4" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setWeekStart(DECEMBER_START_WEEK_MONDAY)}
-              className="px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              1 dic
-            </button>
-            <span className="hidden sm:inline-block px-2 text-xs font-mono font-medium text-slate-800 dark:text-slate-200 tabular-nums whitespace-nowrap">
-              {weekLabel}
-            </span>
-            <button
-              type="button"
-              onClick={() => setWeekStart((prev) => addDays(prev, 7))}
-              aria-label="Semana siguiente"
-              className="p-1.5 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-md transition-colors cursor-pointer"
-            >
-              <ChevronRight className="w-4 h-4" />
-            </button>
-          </div>
+          {activeView !== 'users' && (
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => setWeekStart((prev) => addDays(prev, -7))}
+                aria-label="Semana anterior"
+                className="p-1.5 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-md transition-colors cursor-pointer"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setWeekStart(DECEMBER_START_WEEK_MONDAY)}
+                className="px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                1 dic
+              </button>
+              <span className="hidden sm:inline-block px-2 text-xs font-mono font-medium text-slate-800 dark:text-slate-200 tabular-nums whitespace-nowrap">
+                {weekLabel}
+              </span>
+              <button
+                type="button"
+                onClick={() => setWeekStart((prev) => addDays(prev, 7))}
+                aria-label="Semana siguiente"
+                className="p-1.5 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-md transition-colors cursor-pointer"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </div>
+          )}
 
           {/* Right: Single Primary Action */}
           <div className="shrink-0">
-            <button
-              type="button"
-              onClick={() => openCreateModal()}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white dark:text-slate-950 bg-slate-900 dark:bg-slate-100 rounded-md hover:bg-slate-800 dark:hover:bg-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Programar Live</span>
-            </button>
+            {canEdit && activeView !== 'users' ? (
+              <button
+                type="button"
+                onClick={() => openCreateModal()}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white dark:text-slate-950 bg-slate-900 dark:bg-slate-100 rounded-md hover:bg-slate-800 dark:hover:bg-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Programar Live</span>
+              </button>
+            ) : (
+              <span className="text-xs font-medium text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                {ROLE_LABELS[currentMember.role]}
+              </span>
+            )}
           </div>
         </header>
 
         {/* Main Viewport */}
         <main className="flex-1 p-4 sm:p-6 space-y-5 max-w-[1440px] w-full mx-auto">
-          {/* Compact Weekly Metrics Strip */}
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 divide-x divide-slate-200 dark:divide-slate-800">
-            <div className="px-4 py-3">
-              <div className="text-xs text-slate-500 dark:text-slate-400">
-                Lives esta semana
-              </div>
-              <div className="mt-1 flex items-baseline gap-2">
-                <span className="text-xl font-bold font-mono text-slate-900 dark:text-slate-100 tabular-nums">
-                  {weekStats.totalLives}
-                </span>
-                <span className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-                  {formatHours(weekStats.totalHours)} totales
-                </span>
-              </div>
-            </div>
-
-            <div className="px-4 py-3">
-              <div className="text-xs text-slate-500 dark:text-slate-400">
-                Reparto por cuenta
-              </div>
-              <div className="mt-1 flex items-baseline gap-2 text-sm font-mono tabular-nums">
-                <span className="font-semibold text-rose-700 dark:text-rose-300">
-                  CasaLinda {formatHours(weekStats.casalindaHours)}
-                </span>
-                <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">
-                  /
-                </span>
-                <span className="font-semibold text-blue-700 dark:text-blue-300">
-                  MultiMark {formatHours(weekStats.multimarkHours)}
-                </span>
-              </div>
-            </div>
-
-            <div className="px-4 py-3">
-              <div className="text-xs text-slate-500 dark:text-slate-400">
-                Control de cruces
-              </div>
-              <div className="mt-1 text-sm font-semibold">
-                {weekStats.errorSessionIds.length === 0 ? (
-                  <span className="text-emerald-700 dark:text-emerald-400">
-                    0 cruces de canal
+          {/* Compact Weekly Metrics Strip (hidden on Users view) */}
+          {activeView !== 'users' && (
+            <div
+              className={`bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg grid divide-y lg:divide-y-0 divide-x divide-slate-200 dark:divide-slate-800 ${
+                canEdit ? 'grid-cols-2 lg:grid-cols-4' : 'grid-cols-1 sm:grid-cols-3'
+              }`}
+            >
+              <div className="px-4 py-3">
+                <div className="text-xs text-slate-500 dark:text-slate-400">
+                  Lives esta semana
+                </div>
+                <div className="mt-1 flex items-baseline gap-2">
+                  <span className="text-xl font-bold font-mono text-slate-900 dark:text-slate-100 tabular-nums">
+                    {weekStats.totalLives}
                   </span>
-                ) : (
-                  <span className="text-red-700 dark:text-red-400 tabular-nums">
-                    {weekStats.errorSessionIds.length} lives con cruce
+                  <span className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+                    {formatHours(weekStats.totalHours)} totales
                   </span>
-                )}
+                </div>
               </div>
-            </div>
 
-            <div className="px-4 py-3">
-              <div className="text-xs text-slate-500 dark:text-slate-400">
-                Pago semana · Acum. dic (1–24)
+              <div className="px-4 py-3">
+                <div className="text-xs text-slate-500 dark:text-slate-400">
+                  Reparto por cuenta
+                </div>
+                <div className="mt-1 flex items-baseline gap-2 text-sm font-mono tabular-nums">
+                  <span className="font-semibold text-rose-700 dark:text-rose-300">
+                    CasaLinda {formatHours(weekStats.casalindaHours)}
+                  </span>
+                  <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">
+                    /
+                  </span>
+                  <span className="font-semibold text-blue-700 dark:text-blue-300">
+                    MultiMark {formatHours(weekStats.multimarkHours)}
+                  </span>
+                </div>
               </div>
-              <div className="mt-1 flex items-baseline gap-2 flex-wrap">
-                <span className="text-lg font-bold font-mono text-slate-900 dark:text-slate-100 tabular-nums">
-                  {formatCurrencyPEN(weekStats.estimatedWeekPay)}
-                </span>
-                <span className="text-xs font-mono text-slate-500 dark:text-slate-400 tabular-nums">
-                  ({formatCurrencyPEN(weekStats.estimatedDecemberPay)} mes)
-                </span>
+
+              <div className="px-4 py-3">
+                <div className="text-xs text-slate-500 dark:text-slate-400">
+                  Control de cruces
+                </div>
+                <div className="mt-1 text-sm font-semibold">
+                  {weekStats.errorSessionIds.length === 0 ? (
+                    <span className="text-emerald-700 dark:text-emerald-400">
+                      0 cruces de canal
+                    </span>
+                  ) : (
+                    <span className="text-red-700 dark:text-red-400 tabular-nums">
+                      {weekStats.errorSessionIds.length} lives con cruce
+                    </span>
+                  )}
+                </div>
               </div>
+
+              {canEdit && (
+                <div className="px-4 py-3">
+                  <div className="text-xs text-slate-500 dark:text-slate-400">
+                    Pago semana · Acum. dic (1–24)
+                  </div>
+                  <div className="mt-1 flex items-baseline gap-2 flex-wrap">
+                    <span className="text-lg font-bold font-mono text-slate-900 dark:text-slate-100 tabular-nums">
+                      {formatCurrencyPEN(weekStats.estimatedWeekPay)}
+                    </span>
+                    <span className="text-xs font-mono text-slate-500 dark:text-slate-400 tabular-nums">
+                      ({formatCurrencyPEN(weekStats.estimatedDecemberPay)} mes)
+                    </span>
+                  </div>
+                </div>
+              )}
             </div>
-          </div>
+          )}
 
           {/* Conflict Resolution Strip (Only displayed if actual conflicts exist) */}
-          {weekStats.errorSessionIds.length > 0 && (
+          {activeView !== 'users' && weekStats.errorSessionIds.length > 0 && (
             <div className="bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-800 rounded-lg px-4 py-3 flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-start gap-2.5 text-xs text-red-900 dark:text-red-200">
                 <AlertTriangle className="w-4 h-4 text-red-600 dark:text-red-400 shrink-0 mt-0.5" />
@@ -948,23 +1369,25 @@ export default function App() {
                   Revisa los bloques resaltados en rojo y reasigna la cuenta o red social para mantener los 6 canales libres de solapamiento.
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={() => {
-                  const first = weekSessionsAll.find((s) =>
-                    weekStats.errorSessionIds.includes(s.id)
-                  );
-                  if (first) openEditModal(first);
-                }}
-                className="px-3 py-1.5 text-xs font-medium text-white bg-red-700 hover:bg-red-800 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                Resolver primer cruce
-              </button>
+              {canEdit && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const first = weekSessionsAll.find((s) =>
+                      weekStats.errorSessionIds.includes(s.id)
+                    );
+                    if (first) openEditModal(first);
+                  }}
+                  className="px-3 py-1.5 text-xs font-medium text-white bg-red-700 hover:bg-red-800 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  Resolver primer cruce
+                </button>
+              )}
             </div>
           )}
 
           {/* Active Filters Summary Line */}
-          {hasActiveFilters && activeView !== 'team' && (
+          {hasActiveFilters && activeView !== 'team' && activeView !== 'users' && (
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-400">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="font-medium text-slate-900 dark:text-slate-100">
@@ -1035,6 +1458,7 @@ export default function App() {
               onQuickCreate={(date, startTime, endTime) =>
                 openCreateModal({ date, startTime, endTime })
               }
+              readOnly={!canEdit}
             />
           )}
 
@@ -1048,6 +1472,7 @@ export default function App() {
               onQuickCreateForChannel={(date, startTime, endTime, account, network) =>
                 openCreateModal({ date, startTime, endTime, account, network })
               }
+              readOnly={!canEdit}
             />
           )}
 
@@ -1064,10 +1489,11 @@ export default function App() {
               onExportCSV={() =>
                 exportScheduleCSV(filteredWeekSessions, hostsById, weekLabel)
               }
+              readOnly={!canEdit}
             />
           )}
 
-          {activeView === 'team' && (
+          {activeView === 'team' && canEdit && (
             <PayrollAndTeamView
               weekSessions={weekSessionsAll}
               decemberSessions={decemberSessionsAll}
@@ -1082,34 +1508,47 @@ export default function App() {
             />
           )}
 
+          {activeView === 'users' && isAdmin && (
+            <UserManagementView
+              currentAdminUid={user.uid}
+              members={teamMembers}
+              onNotify={showToast}
+              onFatalError={(err) => setCloudError(err)}
+            />
+          )}
+
           {/* Mobile week label helper */}
-          <div className="sm:hidden text-center text-xs text-slate-400 dark:text-slate-500 font-mono pb-4">
-            Semana: {weekLabel} ({formatShortDateES(weekDates[0])} –{' '}
-            {formatShortDateES(weekDates[6])})
-          </div>
+          {activeView !== 'users' && (
+            <div className="sm:hidden text-center text-xs text-slate-400 dark:text-slate-500 font-mono pb-4">
+              Semana: {weekLabel} ({formatShortDateES(weekDates[0])} –{' '}
+              {formatShortDateES(weekDates[6])})
+            </div>
+          )}
         </main>
       </div>
 
-      {/* Create / Edit Live Modal */}
-      <LiveFormModal
-        isOpen={modalOpen}
-        initialDraft={modalDraft}
-        allSessions={sessions}
-        hosts={hosts}
-        hostsById={hostsById}
-        stores={stores}
-        onClose={() => setModalOpen(false)}
-        onSave={handleSaveSession}
-        onDelete={handleDeleteSession}
-        onDuplicateNextDay={handleDuplicateNextDay}
-      />
+      {/* Create / Edit Live Modal (Editors & Admins only) */}
+      {canEdit && (
+        <LiveFormModal
+          isOpen={modalOpen}
+          initialDraft={modalDraft}
+          allSessions={sessions}
+          hosts={hosts}
+          hostsById={hostsById}
+          stores={stores}
+          onClose={() => setModalOpen(false)}
+          onSave={handleSaveSession}
+          onDelete={handleDeleteSession}
+          onDuplicateNextDay={handleDuplicateNextDay}
+        />
+      )}
 
       {/* Toast Notification */}
       {toast && (
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-5 right-5 z-50 bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-950 text-xs font-medium px-4 py-2.5 rounded-lg shadow-lg border border-slate-800 dark:border-slate-200"
+          className="fixed bottom-5 right-5 z-50 bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-950 text-xs font-medium px-4 py-2.5 rounded-lg shadow-lg border border-slate-800 dark:border-slate-200 max-w-sm"
         >
           {toast}
         </div>

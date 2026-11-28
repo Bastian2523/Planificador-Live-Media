@@ -4,7 +4,18 @@ export type SocialNetwork = 'tiktok' | 'instagram' | 'facebook';
 
 export type ExperienceTier = 'con_experiencia' | 'sin_experiencia';
 
-export type ViewMode = 'calendar' | 'matrix' | 'table' | 'team';
+export type ViewMode = 'calendar' | 'matrix' | 'table' | 'team' | 'users';
+
+export type UserRole = 'admin' | 'editor' | 'viewer';
+
+export interface TeamMember {
+  uid: string;
+  displayName: string;
+  email: string;
+  role: UserRole;
+  active: boolean;
+  createdBy: string;
+}
 
 export interface AccountInfo {
   id: AccountId;

@@ -1,0 +1,386 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ── Hardened Global Primitives ──
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string
+        && id.size() >= 1
+        && id.size() <= 128
+        && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // Bootstrapped primary admin (email strictly paired with email_verified == true)
+    function isBootstrapAdmin() {
+      return isVerifiedUser()
+        && request.auth.token.email == 'vmadrida23@gmail.com';
+    }
+
+    function hasMemberDoc(uid) {
+      return exists(/databases/$(database)/documents/teamMembers/$(uid));
+    }
+
+    function getMemberDoc(uid) {
+      return get(/databases/$(database)/documents/teamMembers/$(uid)).data;
+    }
+
+    function isAdmin() {
+      return isBootstrapAdmin()
+        || (
+          isVerifiedUser()
+          && hasMemberDoc(request.auth.uid)
+          && getMemberDoc(request.auth.uid).active == true
+          && getMemberDoc(request.auth.uid).role == 'admin'
+        );
+    }
+
+    function isActiveMember() {
+      return isBootstrapAdmin()
+        || (
+          isVerifiedUser()
+          && hasMemberDoc(request.auth.uid)
+          && getMemberDoc(request.auth.uid).active == true
+        );
+    }
+
+    function isAdminOrEditor() {
+      return isBootstrapAdmin()
+        || (
+          isVerifiedUser()
+          && hasMemberDoc(request.auth.uid)
+          && getMemberDoc(request.auth.uid).active == true
+          && (
+            getMemberDoc(request.auth.uid).role == 'admin'
+            || getMemberDoc(request.auth.uid).role == 'editor'
+          )
+        );
+    }
+
+    function workspaceExists(workspaceId) {
+      return exists(/databases/$(database)/documents/workspaces/$(workspaceId));
+    }
+
+    function hostExists(workspaceId, hostId) {
+      return exists(/databases/$(database)/documents/workspaces/$(workspaceId)/hosts/$(hostId));
+    }
+
+    // ── Validation Blueprints (Anti-Update-Gap) ──
+    function isValidTeamMember(data, memberId) {
+      return data.keys().hasAll([
+          'uid', 'displayName', 'email', 'role', 'active', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'displayName', 'email', 'role', 'active', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.uid is string
+        && isValidId(data.uid)
+        && data.uid == memberId
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 80
+        && data.email is string
+        && data.email.size() >= 3
+        && data.email.size() <= 120
+        && data.role is string
+        && data.role.size() <= 10
+        && (data.role == 'admin' || data.role == 'editor' || data.role == 'viewer')
+        && data.active is bool
+        && data.createdBy is string
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStoresList(stores) {
+      return stores is list
+        && stores.size() >= 1
+        && stores.size() <= 50
+        && stores[0] is string
+        && stores[0].size() >= 1
+        && stores[0].size() <= 80;
+    }
+
+    function isValidSharedWorkspace(data) {
+      return data.keys().hasAll([
+          'stores', 'theme', 'initialized', 'updatedBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'stores', 'theme', 'initialized', 'updatedBy', 'createdAt', 'updatedAt'
+        ])
+        && isValidStoresList(data.stores)
+        && data.theme is string
+        && data.theme.size() <= 10
+        && (data.theme == 'light' || data.theme == 'dark')
+        && data.initialized is bool
+        && data.updatedBy is string
+        && isValidId(data.updatedBy)
+        && data.updatedBy == request.auth.uid
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidHost(data, workspaceId) {
+      return data.keys().hasAll([
+          'workspaceId', 'name', 'experience', 'hourlyRate', 'isPaid', 'active', 'updatedBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'workspaceId', 'name', 'experience', 'hourlyRate', 'isPaid', 'active', 'updatedBy', 'createdAt', 'updatedAt'
+        ])
+        && data.workspaceId is string
+        && isValidId(data.workspaceId)
+        && data.workspaceId == workspaceId
+        && data.name is string
+        && data.name.size() >= 1
+        && data.name.size() <= 80
+        && data.experience is string
+        && data.experience.size() <= 20
+        && (data.experience == 'con_experiencia' || data.experience == 'sin_experiencia')
+        && data.hourlyRate is number
+        && data.hourlyRate >= 0
+        && data.hourlyRate <= 10000
+        && data.isPaid is bool
+        && data.active is bool
+        && data.updatedBy is string
+        && isValidId(data.updatedBy)
+        && data.updatedBy == request.auth.uid
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSession(data, workspaceId) {
+      return data.keys().hasAll([
+          'workspaceId', 'date', 'startTime', 'endTime', 'account',
+          'network', 'hostId', 'store', 'allowMultistream', 'updatedBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'workspaceId', 'date', 'startTime', 'endTime', 'account',
+          'network', 'hostId', 'store', 'notes', 'allowMultistream', 'updatedBy', 'createdAt', 'updatedAt'
+        ])
+        && data.workspaceId is string
+        && isValidId(data.workspaceId)
+        && data.workspaceId == workspaceId
+        && data.date is string
+        && data.date.size() == 10
+        && data.date.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.startTime is string
+        && data.startTime.size() == 5
+        && data.startTime.matches('^\\d{2}:\\d{2}$')
+        && data.endTime is string
+        && data.endTime.size() == 5
+        && data.endTime.matches('^\\d{2}:\\d{2}$')
+        && data.account is string
+        && data.account.size() <= 20
+        && (data.account == 'casalinda' || data.account == 'multimark')
+        && data.network is string
+        && data.network.size() <= 20
+        && (data.network == 'tiktok' || data.network == 'instagram' || data.network == 'facebook')
+        && data.hostId is string
+        && isValidId(data.hostId)
+        && data.store is string
+        && data.store.size() >= 1
+        && data.store.size() <= 80
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 300))
+        && data.allowMultistream is bool
+        && data.updatedBy is string
+        && isValidId(data.updatedBy)
+        && data.updatedBy == request.auth.uid
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // ── /teamMembers/{memberId} (RBAC + PII Isolated) ──
+    match /teamMembers/{memberId} {
+      // Owner can read own membership; Admin can read any member
+      allow get: if isValidId(memberId) && (
+        (isVerifiedUser() && request.auth.uid == memberId)
+        || isAdmin()
+      );
+
+      // Only Admin can list team members (contains email PII)
+      allow list: if isAdmin();
+
+      // Only Admin can create team members (no self-signup privilege escalation)
+      allow create: if isValidId(memberId)
+        && isValidTeamMember(incoming(), memberId)
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin();
+
+      // Only Admin can update member role, active flag, or displayName
+      allow update: if isValidId(memberId)
+        && isValidTeamMember(incoming(), memberId)
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && isAdmin()
+        && (
+          // Action: Update role or active status or display name
+          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'active', 'updatedAt'])
+        );
+
+      // Only Admin can remove a member record (cannot delete self)
+      allow delete: if isValidId(memberId)
+        && request.auth.uid != memberId
+        && isAdmin();
+    }
+
+    // ── /workspaces/{workspaceId} (Shared Team Schedule Workspace) ──
+    match /workspaces/{workspaceId} {
+      allow get: if isValidId(workspaceId) && workspaceId == 'main' && isActiveMember();
+      allow list: if false;
+
+      allow create: if isValidId(workspaceId)
+        && workspaceId == 'main'
+        && isValidSharedWorkspace(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin();
+
+      allow update: if isValidId(workspaceId)
+        && workspaceId == 'main'
+        && isValidSharedWorkspace(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && isAdminOrEditor()
+        && (
+          // Action: Update stores
+          incoming().diff(existing()).affectedKeys().hasOnly(['stores', 'updatedBy', 'updatedAt'])
+          // Action: Update theme
+          || incoming().diff(existing()).affectedKeys().hasOnly(['theme', 'updatedBy', 'updatedAt'])
+          // Action: Combined workspace settings
+          || incoming().diff(existing()).affectedKeys().hasOnly(['stores', 'theme', 'initialized', 'updatedBy', 'updatedAt'])
+        );
+
+      allow delete: if isValidId(workspaceId) && workspaceId == 'main' && isAdmin();
+
+      // ── /workspaces/{workspaceId}/hosts/{hostId} ──
+      match /hosts/{hostId} {
+        allow get: if isValidId(workspaceId)
+          && workspaceId == 'main'
+          && isValidId(hostId)
+          && isActiveMember()
+          && workspaceExists(workspaceId);
+
+        allow list: if workspaceId == 'main'
+          && resource.data.workspaceId == 'main'
+          && isActiveMember();
+
+        allow create: if isValidId(workspaceId)
+          && workspaceId == 'main'
+          && isValidId(hostId)
+          && isValidHost(incoming(), workspaceId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isAdminOrEditor()
+          && workspaceExists(workspaceId);
+
+        allow update: if isValidId(workspaceId)
+          && workspaceId == 'main'
+          && isValidId(hostId)
+          && isValidHost(incoming(), workspaceId)
+          && incoming().workspaceId == existing().workspaceId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && isAdminOrEditor()
+          && workspaceExists(workspaceId)
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'name', 'experience', 'hourlyRate', 'isPaid', 'active', 'updatedBy', 'updatedAt'
+            ])
+          );
+
+        allow delete: if isValidId(workspaceId)
+          && workspaceId == 'main'
+          && isValidId(hostId)
+          && isAdminOrEditor()
+          && workspaceExists(workspaceId);
+      }
+
+      // ── /workspaces/{workspaceId}/sessions/{sessionId} ──
+      match /sessions/{sessionId} {
+        allow get: if isValidId(workspaceId)
+          && workspaceId == 'main'
+          && isValidId(sessionId)
+          && isActiveMember()
+          && workspaceExists(workspaceId);
+
+        allow list: if workspaceId == 'main'
+          && resource.data.workspaceId == 'main'
+          && isActiveMember();
+
+        allow create: if isValidId(workspaceId)
+          && workspaceId == 'main'
+          && isValidId(sessionId)
+          && isValidSession(incoming(), workspaceId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isAdminOrEditor()
+          && workspaceExists(workspaceId)
+          && hostExists(workspaceId, incoming().hostId);
+
+        allow update: if isValidId(workspaceId)
+          && workspaceId == 'main'
+          && isValidId(sessionId)
+          && isValidSession(incoming(), workspaceId)
+          && incoming().workspaceId == existing().workspaceId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && isAdminOrEditor()
+          && workspaceExists(workspaceId)
+          && hostExists(workspaceId, incoming().hostId)
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'date', 'startTime', 'endTime', 'account', 'network',
+              'hostId', 'store', 'notes', 'allowMultistream', 'updatedBy', 'updatedAt'
+            ])
+          );
+
+        allow delete: if isValidId(workspaceId)
+          && workspaceId == 'main'
+          && isValidId(sessionId)
+          && isAdminOrEditor()
+          && workspaceExists(workspaceId);
+      }
+    }
+
+    // ── Legacy /users/{userId} (Read-only for owner migration) ──
+    match /users/{userId} {
+      allow get: if isVerifiedUser() && request.auth.uid == userId && isValidId(userId);
+      allow list, write: if false;
+
+      match /hosts/{hostId} {
+        allow list: if isVerifiedUser() && request.auth.uid == userId && resource.data.ownerId == request.auth.uid;
+        allow get, write: if false;
+      }
+
+      match /sessions/{sessionId} {
+        allow list: if isVerifiedUser() && request.auth.uid == userId && resource.data.ownerId == request.auth.uid;
+        allow get, write: if false;
+      }
+    }
+  }
+}

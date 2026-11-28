@@ -20,6 +20,7 @@ interface WeeklyCalendarViewProps {
   conflictsMap: Map<string, SessionConflict[]>;
   onSelectSession: (session: LiveSession) => void;
   onQuickCreate: (date: string, startTime: string, endTime: string) => void;
+  readOnly?: boolean;
 }
 
 const START_HOUR = 8;
@@ -34,6 +35,7 @@ export const WeeklyCalendarView: React.FC<WeeklyCalendarViewProps> = ({
   conflictsMap,
   onSelectSession,
   onQuickCreate,
+  readOnly = false,
 }) => {
   const todayISO = formatDateISO(new Date());
   const totalHeight = HOURS.length * HOUR_HEIGHT;
@@ -61,7 +63,9 @@ export const WeeklyCalendarView: React.FC<WeeklyCalendarViewProps> = ({
           </span>
         </div>
         <span className="text-slate-500 dark:text-slate-400">
-          Haz clic en cualquier horario vacío para programar
+          {readOnly
+            ? 'Modo solo lectura'
+            : 'Haz clic en cualquier horario vacío para programar'}
         </span>
       </div>
 
@@ -152,11 +156,24 @@ export const WeeklyCalendarView: React.FC<WeeklyCalendarViewProps> = ({
                   }`}
                   style={{ height: totalHeight }}
                 >
-                  {/* Clickable empty hour slots */}
+                  {/* Empty hour slots */}
                   {HOURS.map((hour, i) => {
                     const startStr = `${String(hour).padStart(2, '0')}:00`;
                     const endHour = Math.min(24, hour + 2);
                     const endStr = `${String(endHour).padStart(2, '0')}:00`;
+
+                    if (readOnly) {
+                      return (
+                        <div
+                          key={hour}
+                          className="absolute left-0 right-0 border-b border-slate-100 dark:border-slate-800/70"
+                          style={{
+                            top: i * HOUR_HEIGHT,
+                            height: HOUR_HEIGHT,
+                          }}
+                        />
+                      );
+                    }
 
                     return (
                       <button
@@ -211,9 +228,10 @@ export const WeeklyCalendarView: React.FC<WeeklyCalendarViewProps> = ({
                       <button
                         key={session.id}
                         type="button"
+                        disabled={readOnly}
                         onClick={(e) => {
                           e.stopPropagation();
-                          onSelectSession(session);
+                          if (!readOnly) onSelectSession(session);
                         }}
                         style={{
                           top: topPx + 1,
@@ -221,7 +239,9 @@ export const WeeklyCalendarView: React.FC<WeeklyCalendarViewProps> = ({
                           left: `calc(${leftPct}% + 3px)`,
                           width: `calc(${widthPct}% - 6px)`,
                         }}
-                        className={`absolute z-[2] rounded-md border px-2 py-1.5 text-left transition-colors overflow-hidden flex flex-col justify-between cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 dark:focus-visible:ring-slate-200 ${cardColorClass}`}
+                        className={`absolute z-[2] rounded-md border px-2 py-1.5 text-left transition-colors overflow-hidden flex flex-col justify-between focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 dark:focus-visible:ring-slate-200 ${
+                          readOnly ? 'cursor-default' : 'cursor-pointer'
+                        } ${cardColorClass}`}
                         title={`${ACCOUNTS[session.account].name} · ${NETWORKS[session.network].name} — ${hostName} (${session.store}) ${session.startTime}–${session.endTime}`}
                       >
                         <div className="min-w-0">
