@@ -194,7 +194,14 @@
           "minLength": 1,
           "maxLength": 128,
           "pattern": "^[a-zA-Z0-9_\\-]+$",
-          "description": "ID del integrante en hosts."
+          "description": "ID del Personal 1 (conductor/a) en hosts."
+        },
+        "secondaryHostId": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]*$",
+          "description": "ID opcional del Personal 2 (co-conductor/a) en hosts."
         },
         "store": {
           "type": "string",

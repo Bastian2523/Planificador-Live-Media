@@ -27,6 +27,7 @@ export interface LiveFormDraft {
   account: AccountId;
   network: SocialNetwork;
   hostId: string;
+  secondaryHostId: string;
   store: string;
   notes: string;
   allowMultistream: boolean;
@@ -124,6 +125,11 @@ export const LiveFormModal: React.FC<LiveFormModalProps> = ({
     e.preventDefault();
     if (invalidTimeRange || blockingErrors.length > 0) return;
 
+    const cleanSecondary =
+      form.secondaryHostId && form.secondaryHostId !== form.hostId
+        ? form.secondaryHostId
+        : undefined;
+
     onSave({
       id: form.id,
       date: form.date,
@@ -132,6 +138,7 @@ export const LiveFormModal: React.FC<LiveFormModalProps> = ({
       account: form.account,
       network: form.network,
       hostId: form.hostId,
+      secondaryHostId: cleanSecondary,
       store: form.store,
       notes: form.notes.trim() || undefined,
       allowMultistream: form.allowMultistream,
@@ -392,15 +399,23 @@ export const LiveFormModal: React.FC<LiveFormModalProps> = ({
             </div>
           )}
 
-          {/* Host & Store Row */}
+          {/* Hosts Row: Personal 1 + Personal 2 (opcional) */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
-                Personal (conductor/a)
+                Personal 1 (conductor/a)
               </label>
               <select
                 value={form.hostId}
-                onChange={(e) => setForm({ ...form, hostId: e.target.value })}
+                onChange={(e) => {
+                  const nextPrimary = e.target.value;
+                  setForm({
+                    ...form,
+                    hostId: nextPrimary,
+                    secondaryHostId:
+                      form.secondaryHostId === nextPrimary ? '' : form.secondaryHostId,
+                  });
+                }}
                 required
                 className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-slate-900 dark:focus:ring-slate-300"
               >
@@ -412,6 +427,29 @@ export const LiveFormModal: React.FC<LiveFormModalProps> = ({
               </select>
             </div>
 
+            <div>
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+                Personal 2 (conductor/a · opcional)
+              </label>
+              <select
+                value={form.secondaryHostId}
+                onChange={(e) => setForm({ ...form, secondaryHostId: e.target.value })}
+                className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-slate-900 dark:focus:ring-slate-300"
+              >
+                <option value="">Ninguno (solo 1 persona)</option>
+                {hosts
+                  .filter((h) => h.id !== form.hostId)
+                  .map((h) => (
+                    <option key={h.id} value={h.id}>
+                      {h.name} ({h.isPaid === false ? 'Sin pago' : `S/ ${h.hourlyRate}/h`})
+                    </option>
+                  ))}
+              </select>
+            </div>
+          </div>
+
+          {/* Store & Notes Row */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
                 Tienda
@@ -429,20 +467,19 @@ export const LiveFormModal: React.FC<LiveFormModalProps> = ({
                 ))}
               </select>
             </div>
-          </div>
 
-          {/* Notes */}
-          <div>
-            <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
-              Notas o campaña (opcional)
-            </label>
-            <input
-              type="text"
-              value={form.notes}
-              onChange={(e) => setForm({ ...form, notes: e.target.value })}
-              placeholder="Ej. Liquidación menaje, promoción 2x1..."
-              className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-slate-900 dark:focus:ring-slate-300"
-            />
+            <div>
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+                Notas o campaña (opcional)
+              </label>
+              <input
+                type="text"
+                value={form.notes}
+                onChange={(e) => setForm({ ...form, notes: e.target.value })}
+                placeholder="Ej. Liquidación menaje, promoción 2x1..."
+                className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-slate-900 dark:focus:ring-slate-300"
+              />
+            </div>
           </div>
 
           {/* Footer Actions */}
@@ -470,6 +507,10 @@ export const LiveFormModal: React.FC<LiveFormModalProps> = ({
                       account: form.account,
                       network: form.network,
                       hostId: form.hostId,
+                      secondaryHostId:
+                        form.secondaryHostId && form.secondaryHostId !== form.hostId
+                          ? form.secondaryHostId
+                          : undefined,
                       store: form.store,
                       notes: form.notes || undefined,
                       allowMultistream: form.allowMultistream,

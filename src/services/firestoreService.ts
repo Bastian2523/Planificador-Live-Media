@@ -45,6 +45,13 @@ function sanitizeOptionalNotes(value?: string): string {
   return (value || '').trim().slice(0, 300);
 }
 
+function sanitizeOptionalHostId(value: string | undefined, primaryHostId: string): string {
+  if (!value) return '';
+  const cleaned = value.replace(SAFE_ID_REGEX, '-').slice(0, 120);
+  if (!cleaned || cleaned === primaryHostId) return '';
+  return cleaned;
+}
+
 function sanitizeRate(rate: number, isPaid: boolean): number {
   if (!isPaid) return 0;
   const num = Number(rate);
@@ -297,6 +304,10 @@ export async function ensureSharedWorkspace(
       for (const s of chunk) {
         const safeSessionId = sanitizeId(s.id, 'live');
         const mappedHostId = validHostIdMap.get(s.hostId) || fallbackHostId;
+        const mappedSecondary =
+          s.secondaryHostId && validHostIdMap.has(s.secondaryHostId)
+            ? sanitizeOptionalHostId(validHostIdMap.get(s.secondaryHostId), mappedHostId)
+            : '';
         batch.set(doc(db, 'workspaces', MAIN_WORKSPACE_ID, 'sessions', safeSessionId), {
           workspaceId: MAIN_WORKSPACE_ID,
           date: s.date,
@@ -308,6 +319,7 @@ export async function ensureSharedWorkspace(
               ? s.network
               : 'tiktok',
           hostId: mappedHostId,
+          secondaryHostId: mappedSecondary,
           store: sanitizeText(s.store, 80, cleanStores[0]),
           notes: sanitizeOptionalNotes(s.notes),
           allowMultistream: Boolean(s.allowMultistream),
@@ -414,6 +426,10 @@ export function subscribeSharedWorkspace(
               ? d.network
               : 'tiktok',
           hostId: String(d.hostId),
+          secondaryHostId:
+            typeof d.secondaryHostId === 'string' && d.secondaryHostId.trim().length > 0
+              ? String(d.secondaryHostId)
+              : undefined,
           store: String(d.store),
           notes: d.notes ? String(d.notes) : undefined,
           allowMultistream: Boolean(d.allowMultistream),
@@ -677,15 +693,21 @@ export async function deleteHostInCloud(
   fallbackHostId: string | undefined,
   sessionsToReassign: LiveSession[]
 ): Promise<void> {
-  // Reassign sessions before removing host so hostExists() stays valid
-  if (fallbackHostId && sessionsToReassign.length > 0) {
+  // Reassign primary host or clear secondary host before removing host so hostExists() stays valid
+  if (sessionsToReassign.length > 0) {
     const CHUNK_SIZE = 350;
     for (let i = 0; i < sessionsToReassign.length; i += CHUNK_SIZE) {
       const chunk = sessionsToReassign.slice(i, i + CHUNK_SIZE);
       const batch = writeBatch(db);
       for (const s of chunk) {
+        const nextPrimary = s.hostId === hostId && fallbackHostId ? fallbackHostId : s.hostId;
+        const nextSecondary =
+          s.secondaryHostId === hostId || s.secondaryHostId === nextPrimary
+            ? ''
+            : s.secondaryHostId || '';
         batch.update(doc(db, 'workspaces', MAIN_WORKSPACE_ID, 'sessions', s.id), {
-          hostId: fallbackHostId,
+          hostId: nextPrimary,
+          secondaryHostId: nextSecondary,
           updatedBy: uid,
           updatedAt: serverTimestamp(),
         });
@@ -716,6 +738,8 @@ export async function createSessionInCloud(
 ): Promise<void> {
   const safeId = sanitizeId(session.id, 'live');
   const path = `workspaces/${MAIN_WORKSPACE_ID}/sessions/${safeId}`;
+  const cleanHostId = sanitizeId(session.hostId, 'host');
+  const cleanSecondaryHostId = sanitizeOptionalHostId(session.secondaryHostId, cleanHostId);
   try {
     await setDoc(doc(db, 'workspaces', MAIN_WORKSPACE_ID, 'sessions', safeId), {
       workspaceId: MAIN_WORKSPACE_ID,
@@ -727,7 +751,8 @@ export async function createSessionInCloud(
         session.network === 'instagram' || session.network === 'facebook'
           ? session.network
           : 'tiktok',
-      hostId: sanitizeId(session.hostId, 'host'),
+      hostId: cleanHostId,
+      secondaryHostId: cleanSecondaryHostId,
       store: sanitizeText(session.store, 80, 'Breña'),
       notes: sanitizeOptionalNotes(session.notes),
       allowMultistream: Boolean(session.allowMultistream),
@@ -746,6 +771,8 @@ export async function updateSessionInCloud(
 ): Promise<void> {
   const safeId = sanitizeId(session.id, 'live');
   const path = `workspaces/${MAIN_WORKSPACE_ID}/sessions/${safeId}`;
+  const cleanHostId = sanitizeId(session.hostId, 'host');
+  const cleanSecondaryHostId = sanitizeOptionalHostId(session.secondaryHostId, cleanHostId);
   try {
     await updateDoc(doc(db, 'workspaces', MAIN_WORKSPACE_ID, 'sessions', safeId), {
       date: session.date,
@@ -756,7 +783,8 @@ export async function updateSessionInCloud(
         session.network === 'instagram' || session.network === 'facebook'
           ? session.network
           : 'tiktok',
-      hostId: sanitizeId(session.hostId, 'host'),
+      hostId: cleanHostId,
+      secondaryHostId: cleanSecondaryHostId,
       store: sanitizeText(session.store, 80, 'Breña'),
       notes: sanitizeOptionalNotes(session.notes),
       allowMultistream: Boolean(session.allowMultistream),
@@ -809,6 +837,8 @@ export async function batchReplaceSessionsInCloud(
     const batch = writeBatch(db);
     for (const s of chunk) {
       const safeId = sanitizeId(s.id, 'live');
+      const cleanHostId = sanitizeId(s.hostId || fallbackHostId, 'host');
+      const cleanSecondaryHostId = sanitizeOptionalHostId(s.secondaryHostId, cleanHostId);
       batch.set(doc(db, 'workspaces', MAIN_WORKSPACE_ID, 'sessions', safeId), {
         workspaceId: MAIN_WORKSPACE_ID,
         date: s.date,
@@ -819,7 +849,8 @@ export async function batchReplaceSessionsInCloud(
           s.network === 'instagram' || s.network === 'facebook'
             ? s.network
             : 'tiktok',
-        hostId: sanitizeId(s.hostId || fallbackHostId, 'host'),
+        hostId: cleanHostId,
+        secondaryHostId: cleanSecondaryHostId,
         store: sanitizeText(s.store, 80, 'Breña'),
         notes: sanitizeOptionalNotes(s.notes),
         allowMultistream: Boolean(s.allowMultistream),

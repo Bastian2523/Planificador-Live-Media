@@ -45,6 +45,7 @@ import {
   formatShortDateES,
   formatWeekRangeLabel,
   getDurationHours,
+  getSessionTotalCost,
   getWeekDates,
   parseDateISO,
 } from './utils/scheduleUtils';
@@ -173,6 +174,7 @@ export default function App() {
     account: 'casalinda',
     network: 'tiktok',
     hostId: DEFAULT_HOSTS[0].id,
+    secondaryHostId: '',
     store: DEFAULT_STORES[0],
     notes: '',
     allowMultistream: false,
@@ -480,7 +482,13 @@ export default function App() {
     return weekSessionsAll.filter((s) => {
       if (filters.account !== 'all' && s.account !== filters.account) return false;
       if (filters.network !== 'all' && s.network !== filters.network) return false;
-      if (filters.hostId !== 'all' && s.hostId !== filters.hostId) return false;
+      if (
+        filters.hostId !== 'all' &&
+        s.hostId !== filters.hostId &&
+        s.secondaryHostId !== filters.hostId
+      ) {
+        return false;
+      }
       if (filters.store !== 'all' && s.store !== filters.store) return false;
       return true;
     });
@@ -492,7 +500,7 @@ export default function App() {
     filters.hostId !== 'all' ||
     filters.store !== 'all';
 
-  // Weekly & December KPI summary (respecting isPaid)
+  // Weekly & December KPI summary (respecting isPaid for both Personal 1 & Personal 2)
   const weekStats = useMemo(() => {
     let casalindaHours = 0;
     let multimarkHours = 0;
@@ -502,19 +510,12 @@ export default function App() {
       const hrs = getDurationHours(s.startTime, s.endTime);
       if (s.account === 'casalinda') casalindaHours += hrs;
       else multimarkHours += hrs;
-      const host = hostsById[s.hostId];
-      if (host && host.isPaid !== false) {
-        estimatedWeekPay += hrs * host.hourlyRate;
-      }
+      estimatedWeekPay += getSessionTotalCost(s, hostsById);
     }
 
     let estimatedDecemberPay = 0;
     for (const s of decemberSessionsAll) {
-      const hrs = getDurationHours(s.startTime, s.endTime);
-      const host = hostsById[s.hostId];
-      if (host && host.isPaid !== false) {
-        estimatedDecemberPay += hrs * host.hourlyRate;
-      }
+      estimatedDecemberPay += getSessionTotalCost(s, hostsById);
     }
 
     const errorSessionIds = Array.from(conflictsMap.entries())
@@ -598,6 +599,7 @@ export default function App() {
       account: defaultAccount,
       network: defaultNetwork,
       hostId: defaultHost,
+      secondaryHostId: '',
       store: defaultStore,
       notes: '',
       allowMultistream: false,
@@ -616,6 +618,7 @@ export default function App() {
       account: session.account,
       network: session.network,
       hostId: session.hostId,
+      secondaryHostId: session.secondaryHostId || '',
       store: session.store,
       notes: session.notes || '',
       allowMultistream: Boolean(session.allowMultistream),
@@ -678,6 +681,7 @@ export default function App() {
       account: session.account,
       network: session.network,
       hostId: session.hostId,
+      secondaryHostId: session.secondaryHostId || '',
       store: session.store,
       notes: session.notes || '',
       allowMultistream: Boolean(session.allowMultistream),
@@ -837,12 +841,22 @@ export default function App() {
   const handleDeleteHost = async (hostId: string) => {
     if (!canEdit || hosts.length <= 1) return;
     const fallbackHost = hosts.find((h) => h.id !== hostId);
-    const affectedSessions = sessions.filter((s) => s.hostId === hostId);
+    const affectedSessions = sessions.filter(
+      (s) => s.hostId === hostId || s.secondaryHostId === hostId
+    );
 
     setHosts((prev) => prev.filter((h) => h.id !== hostId));
     if (fallbackHost) {
       setSessions((prev) =>
-        prev.map((s) => (s.hostId === hostId ? { ...s, hostId: fallbackHost.id } : s))
+        prev.map((s) => {
+          if (s.hostId !== hostId && s.secondaryHostId !== hostId) return s;
+          const nextPrimary = s.hostId === hostId ? fallbackHost.id : s.hostId;
+          const nextSecondary =
+            s.secondaryHostId === hostId || s.secondaryHostId === nextPrimary
+              ? undefined
+              : s.secondaryHostId;
+          return { ...s, hostId: nextPrimary, secondaryHostId: nextSecondary };
+        })
       );
     }
     if (filters.hostId === hostId) {

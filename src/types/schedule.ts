@@ -46,6 +46,7 @@ export interface LiveSession {
   account: AccountId;
   network: SocialNetwork;
   hostId: string;
+  secondaryHostId?: string;
   store: string;
   notes?: string;
   allowMultistream?: boolean; // Explicit opt-in when same host streams on 2 channels simultaneously from same store

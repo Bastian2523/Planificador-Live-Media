@@ -131,7 +131,9 @@ export const PayrollAndTeamView: React.FC<PayrollAndTeamViewProps> = ({
 
   const payrollRows = useMemo(() => {
     return hosts.map((host) => {
-      const hostSessions = activeSessions.filter((s) => s.hostId === host.id);
+      const hostSessions = activeSessions.filter(
+        (s) => s.hostId === host.id || s.secondaryHostId === host.id
+      );
       let casalindaHours = 0;
       let multimarkHours = 0;
 

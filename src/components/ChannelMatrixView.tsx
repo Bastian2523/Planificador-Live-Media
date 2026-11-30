@@ -14,6 +14,7 @@ import {
   DAY_SHORT_ES,
   NETWORKS,
   formatFullDateES,
+  getSessionHostsLabel,
   parseDateISO,
   timeToMinutes,
 } from '../utils/scheduleUtils';
@@ -230,7 +231,7 @@ export const ChannelMatrixView: React.FC<ChannelMatrixViewProps> = ({
 
                         const conflicts = conflictsMap.get(session.id) || [];
                         const hasError = conflicts.some((c) => c.severity === 'error');
-                        const hostName = hostsById[session.hostId]?.name || 'Sin asignar';
+                        const hostName = getSessionHostsLabel(session, hostsById);
 
                         return (
                           <button
@@ -351,8 +352,7 @@ export const ChannelMatrixView: React.FC<ChannelMatrixViewProps> = ({
                           >
                             <div className="space-y-1.5">
                               {cellSessions.map((session) => {
-                                const hostName =
-                                  hostsById[session.hostId]?.name || 'Sin asignar';
+                                const hostName = getSessionHostsLabel(session, hostsById);
                                 const hasError = (conflictsMap.get(session.id) || []).some(
                                   (c) => c.severity === 'error'
                                 );

@@ -18,6 +18,9 @@ import {
   formatHours,
   formatShortDateES,
   getDurationHours,
+  getSessionHostIds,
+  getSessionHostsLabel,
+  getSessionTotalCost,
   timeToMinutes,
 } from '../utils/scheduleUtils';
 import { NetworkIcon, getAccountStyles } from './ChannelIcons';
@@ -66,13 +69,13 @@ export const ScheduleTableView: React.FC<ScheduleTableViewProps> = ({
     const q = search.trim().toLowerCase();
     const list = q
       ? sessions.filter((s) => {
-          const hostName = (hostsById[s.hostId]?.name || '').toLowerCase();
+          const hostNames = getSessionHostsLabel(s, hostsById).toLowerCase();
           const accountName = ACCOUNTS[s.account].name.toLowerCase();
           const networkName = NETWORKS[s.network].name.toLowerCase();
           const storeName = s.store.toLowerCase();
           const notes = (s.notes || '').toLowerCase();
           return (
-            hostName.includes(q) ||
+            hostNames.includes(q) ||
             accountName.includes(q) ||
             networkName.includes(q) ||
             storeName.includes(q) ||
@@ -88,8 +91,8 @@ export const ScheduleTableView: React.FC<ScheduleTableViewProps> = ({
         cmp = a.date.localeCompare(b.date);
         if (cmp === 0) cmp = timeToMinutes(a.startTime) - timeToMinutes(b.startTime);
       } else if (sortKey === 'host') {
-        const ha = hostsById[a.hostId]?.name || '';
-        const hb = hostsById[b.hostId]?.name || '';
+        const ha = getSessionHostsLabel(a, hostsById);
+        const hb = getSessionHostsLabel(b, hostsById);
         cmp = ha.localeCompare(hb);
       } else if (sortKey === 'account') {
         cmp = `${a.account}-${a.network}`.localeCompare(`${b.account}-${b.network}`);
@@ -117,11 +120,10 @@ export const ScheduleTableView: React.FC<ScheduleTableViewProps> = ({
 
   const totalCost = useMemo(
     () =>
-      filteredAndSorted.reduce((sum, s) => {
-        const host = hostsById[s.hostId];
-        if (!host || host.isPaid === false) return sum;
-        return sum + getDurationHours(s.startTime, s.endTime) * host.hourlyRate;
-      }, 0),
+      filteredAndSorted.reduce(
+        (sum, s) => sum + getSessionTotalCost(s, hostsById),
+        0
+      ),
     [filteredAndSorted, hostsById]
   );
 
@@ -256,10 +258,18 @@ export const ScheduleTableView: React.FC<ScheduleTableViewProps> = ({
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70 text-sm">
               {filteredAndSorted.map((session) => {
-                const host = hostsById[session.hostId];
+                const primaryHost = hostsById[session.hostId];
+                const secondaryHost =
+                  session.secondaryHostId && session.secondaryHostId !== session.hostId
+                    ? hostsById[session.secondaryHostId]
+                    : undefined;
                 const hours = getDurationHours(session.startTime, session.endTime);
-                const isPaid = host ? host.isPaid !== false : false;
-                const amount = isPaid ? hours * (host?.hourlyRate ?? 0) : 0;
+                const hostIds = getSessionHostIds(session);
+                const anyPaid = hostIds.some((id) => {
+                  const h = hostsById[id];
+                  return h && h.isPaid !== false;
+                });
+                const amount = getSessionTotalCost(session, hostsById);
                 const styles = getAccountStyles(session.account);
                 const conflicts = conflictsMap.get(session.id) || [];
                 const hasError = conflicts.some((c) => c.severity === 'error');
@@ -297,7 +307,12 @@ export const ScheduleTableView: React.FC<ScheduleTableViewProps> = ({
                     </td>
 
                     <td className="py-2.5 px-3 whitespace-nowrap text-xs font-semibold text-slate-900 dark:text-slate-100">
-                      {host?.name || 'Sin asignar'}
+                      <div>{primaryHost?.name || 'Sin asignar'}</div>
+                      {secondaryHost && (
+                        <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                          + {secondaryHost.name}
+                        </div>
+                      )}
                     </td>
 
                     <td className="py-2.5 px-3 whitespace-nowrap text-xs text-slate-700 dark:text-slate-300">
@@ -315,7 +330,7 @@ export const ScheduleTableView: React.FC<ScheduleTableViewProps> = ({
 
                     {!readOnly && (
                       <td className="py-2.5 px-3 text-right font-mono text-xs font-medium tabular-nums whitespace-nowrap">
-                        {isPaid ? (
+                        {anyPaid ? (
                           <span className="text-slate-900 dark:text-slate-100">
                             {formatCurrencyPEN(amount)}
                           </span>

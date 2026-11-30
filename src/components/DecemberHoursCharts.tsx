@@ -95,7 +95,7 @@ export const DecemberHoursCharts: React.FC<DecemberHoursChartsProps> = ({
       let facebook = 0;
 
       for (const s of decemberSessions) {
-        if (s.hostId !== host.id) continue;
+        if (s.hostId !== host.id && s.secondaryHostId !== host.id) continue;
         const hrs = getDurationHours(s.startTime, s.endTime);
         if (s.account === 'casalinda') casalinda += hrs;
         else multimark += hrs;
@@ -137,7 +137,7 @@ export const DecemberHoursCharts: React.FC<DecemberHoursChartsProps> = ({
       for (const h of hosts) {
         let hrs = 0;
         for (const s of decemberSessions) {
-          if (s.hostId === h.id && dateSet.has(s.date)) {
+          if ((s.hostId === h.id || s.secondaryHostId === h.id) && dateSet.has(s.date)) {
             hrs += getDurationHours(s.startTime, s.endTime);
           }
         }

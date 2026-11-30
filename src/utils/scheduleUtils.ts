@@ -180,6 +180,42 @@ export function getChannelLabel(account: AccountId, network: SocialNetwork): str
   return `${ACCOUNTS[account].name} · ${NETWORKS[network].name}`;
 }
 
+export function getSessionHostIds(session: {
+  hostId: string;
+  secondaryHostId?: string;
+}): string[] {
+  const ids: string[] = [];
+  if (session.hostId) ids.push(session.hostId);
+  if (session.secondaryHostId && session.secondaryHostId !== session.hostId) {
+    ids.push(session.secondaryHostId);
+  }
+  return ids;
+}
+
+export function getSessionHostsLabel(
+  session: { hostId: string; secondaryHostId?: string },
+  hostsById: Record<string, HostProfile>
+): string {
+  const primary = hostsById[session.hostId]?.name || 'Sin asignar';
+  if (session.secondaryHostId && session.secondaryHostId !== session.hostId) {
+    const secondary = hostsById[session.secondaryHostId]?.name;
+    if (secondary) return `${primary} + ${secondary}`;
+  }
+  return primary;
+}
+
+export function getSessionTotalCost(
+  session: Pick<LiveSession, 'startTime' | 'endTime' | 'hostId' | 'secondaryHostId'>,
+  hostsById: Record<string, HostProfile>
+): number {
+  const hours = getDurationHours(session.startTime, session.endTime);
+  return getSessionHostIds(session).reduce((sum, id) => {
+    const host = hostsById[id];
+    if (!host || host.isPaid === false) return sum;
+    return sum + hours * host.hourlyRate;
+  }, 0);
+}
+
 /**
  * Evaluates a candidate session against a list of existing sessions.
  * Rules:
@@ -203,13 +239,14 @@ export function detectConflictsForCandidate(
     (s) => s.date === candidate.date && s.id !== candidate.id
   );
 
+  const candidateHostIds = getSessionHostIds(candidate);
+
   for (const other of sameDay) {
     if (!timesOverlap(candidate.startTime, candidate.endTime, other.startTime, other.endTime)) {
       continue;
     }
 
-    const otherHostName = hostsById[other.hostId]?.name || 'Otro personal';
-    const candidateHostName = hostsById[candidate.hostId]?.name || 'Personal';
+    const otherHostsLabel = getSessionHostsLabel(other, hostsById);
 
     // Rule 1: Exact same Account + Social Network collision
     if (other.account === candidate.account && other.network === candidate.network) {
@@ -218,23 +255,28 @@ export function detectConflictsForCandidate(
         sessionId: candidate.id || 'draft',
         otherSessionId: other.id,
         severity: 'error',
-        message: `Cruce de canal: ${otherHostName} ya transmite en ${getChannelLabel(
+        message: `Cruce de canal: ${otherHostsLabel} ya transmite en ${getChannelLabel(
           other.account,
           other.network
         )} de ${other.startTime} a ${other.endTime} (${other.store}).`,
       });
     }
 
-    // Rule 2: Same host overlapping time
-    if (other.hostId === candidate.hostId) {
-      const sameStore = other.store.trim().toLowerCase() === candidate.store.trim().toLowerCase();
+    // Rule 2: Any overlapping host (Personal 1 or Personal 2)
+    const otherHostIds = getSessionHostIds(other);
+    const sharedHostIds = candidateHostIds.filter((id) => otherHostIds.includes(id));
+
+    for (const sharedHostId of sharedHostIds) {
+      const sharedHostName = hostsById[sharedHostId]?.name || 'Personal';
+      const sameStore =
+        other.store.trim().toLowerCase() === candidate.store.trim().toLowerCase();
       if (!sameStore) {
         conflicts.push({
           type: 'host_store_overlap',
           sessionId: candidate.id || 'draft',
           otherSessionId: other.id,
           severity: 'error',
-          message: `Cruce de personal: ${candidateHostName} ya está asignado/a en ${other.store} (${getChannelLabel(
+          message: `Cruce de personal: ${sharedHostName} ya está asignado/a en ${other.store} (${getChannelLabel(
             other.account,
             other.network
           )}, ${other.startTime}–${other.endTime}).`,
@@ -245,7 +287,7 @@ export function detectConflictsForCandidate(
           sessionId: candidate.id || 'draft',
           otherSessionId: other.id,
           severity: 'warning',
-          message: `${candidateHostName} ya tiene un live simultáneo en ${getChannelLabel(
+          message: `${sharedHostName} ya tiene un live simultáneo en ${getChannelLabel(
             other.account,
             other.network
           )} (${other.startTime}–${other.endTime}). Activa multitransmisión solo si transmitirá con dos equipos a la vez.`,
@@ -313,7 +355,7 @@ export function getChannelsAvailability(
         isFree: false,
         occupiedBy: {
           session: blocker,
-          hostName: hostsById[blocker.hostId]?.name || 'Personal',
+          hostName: getSessionHostsLabel(blocker, hostsById),
         },
       };
     }
@@ -409,10 +451,10 @@ export function exportScheduleCSV(
     'Horas',
     'Cuenta',
     'Red Social',
-    'Personal',
+    'Personal 1',
+    'Personal 2',
     'Tienda',
-    'Tarifa (S/ por h)',
-    'Importe Estimado (S/)',
+    'Importe Estimado Total (S/)',
     'Notas',
   ];
 
@@ -424,11 +466,10 @@ export function exportScheduleCSV(
   const rows = sorted.map((s) => {
     const d = parseDateISO(s.date);
     const dayIdx = d.getDay() === 0 ? 6 : d.getDay() - 1;
-    const host = hostsById[s.hostId];
+    const host1 = hostsById[s.hostId];
+    const host2 = s.secondaryHostId ? hostsById[s.secondaryHostId] : undefined;
     const hours = getDurationHours(s.startTime, s.endTime);
-    const isPaid = host ? host.isPaid !== false : false;
-    const rate = isPaid ? host?.hourlyRate ?? 0 : 0;
-    const amount = hours * rate;
+    const amount = getSessionTotalCost(s, hostsById);
 
     return [
       s.date,
@@ -438,9 +479,9 @@ export function exportScheduleCSV(
       hours.toFixed(1),
       ACCOUNTS[s.account].name,
       NETWORKS[s.network].name,
-      host?.name ?? 'Sin asignar',
+      host1?.name ?? 'Sin asignar',
+      host2?.name ?? '',
       s.store,
-      isPaid ? rate.toFixed(2) : 'Sin pago',
       amount.toFixed(2),
       (s.notes || '').replace(/"/g, '""'),
     ];

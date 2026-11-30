@@ -7,6 +7,7 @@ import {
   NETWORKS,
   formatDateISO,
   getDurationHours,
+  getSessionHostsLabel,
   layoutDaySessions,
   parseDateISO,
   timeToMinutes,
@@ -221,7 +222,7 @@ export const WeeklyCalendarView: React.FC<WeeklyCalendarViewProps> = ({
                     const hasWarning = !hasError && conflicts.length > 0;
 
                     const styles = getAccountStyles(session.account);
-                    const hostName = hostsById[session.hostId]?.name || 'Sin asignar';
+                    const hostName = getSessionHostsLabel(session, hostsById);
                     const isCompact = heightPx < 72 || colCount >= 2;
 
                     const cardColorClass = hasError
