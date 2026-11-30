@@ -36,8 +36,6 @@ interface ChannelMatrixViewProps {
   readOnly?: boolean;
 }
 
-const DAY_HOURS = Array.from({ length: 24 }, (_, i) => i); // 00:00 to 23:00 (24h)
-
 export const ChannelMatrixView: React.FC<ChannelMatrixViewProps> = ({
   weekDates,
   sessions,
@@ -49,12 +47,24 @@ export const ChannelMatrixView: React.FC<ChannelMatrixViewProps> = ({
 }) => {
   const [subMode, setSubMode] = useState<'day_timeline' | 'week_grid'>('day_timeline');
   const [selectedDayIndex, setSelectedDayIndex] = useState<number>(0);
+  const [showFull24h, setShowFull24h] = useState(false);
+
+  const startHour = showFull24h ? 0 : 9;
+  const dayHours = React.useMemo(
+    () => Array.from({ length: 24 - startHour }, (_, i) => startHour + i),
+    [startHour]
+  );
 
   const activeDate = weekDates[selectedDayIndex] || weekDates[0];
 
   const daySessions = React.useMemo(
     () => sessions.filter((s) => s.date === activeDate),
     [sessions, activeDate]
+  );
+
+  const earlyMorningCount = React.useMemo(
+    () => daySessions.filter((s) => timeToMinutes(s.startTime) < 9 * 60).length,
+    [daySessions]
   );
 
   return (
@@ -123,21 +133,50 @@ export const ChannelMatrixView: React.FC<ChannelMatrixViewProps> = ({
                 Cada fila es un canal independiente. Dos lives en filas distintas pueden ocurrir a la misma hora sin cruzarse.
               </p>
             </div>
-            <span className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-              {daySessions.length}{' '}
-              {daySessions.length === 1 ? 'transmisión' : 'transmisiones'} programadas
-            </span>
+            <div className="flex flex-wrap items-center gap-3">
+              <div className="inline-flex items-center gap-0.5 p-0.5 bg-slate-200/70 dark:bg-slate-800 rounded-md">
+                <button
+                  type="button"
+                  onClick={() => setShowFull24h(false)}
+                  className={`px-2 py-1 text-[11px] font-medium rounded transition-colors cursor-pointer whitespace-nowrap ${
+                    !showFull24h
+                      ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 shadow-xs'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                  }`}
+                >
+                  09:00–24:00
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowFull24h(true)}
+                  className={`px-2 py-1 text-[11px] font-medium rounded transition-colors cursor-pointer whitespace-nowrap ${
+                    showFull24h
+                      ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 shadow-xs'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                  }`}
+                >
+                  24 horas{!showFull24h && earlyMorningCount > 0 ? ` (${earlyMorningCount})` : ''}
+                </button>
+              </div>
+              <span className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+                {daySessions.length}{' '}
+                {daySessions.length === 1 ? 'transmisión' : 'transmisiones'} programadas
+              </span>
+            </div>
           </div>
 
           <div className="overflow-x-auto">
-            <div className="min-w-[1280px]">
+            <div className={showFull24h ? 'min-w-[1280px]' : 'min-w-[960px]'}>
               {/* Hour header row */}
               <div className="grid grid-cols-[200px_1fr] border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
                 <div className="px-4 py-2.5 text-xs font-semibold text-slate-500 dark:text-slate-400 border-r border-slate-200 dark:border-slate-800">
                   Cuenta · Red Social
                 </div>
-                <div className="grid grid-cols-[repeat(24,minmax(0,1fr))]">
-                  {DAY_HOURS.map((h) => (
+                <div
+                  className="grid"
+                  style={{ gridTemplateColumns: `repeat(${dayHours.length}, minmax(0, 1fr))` }}
+                >
+                  {dayHours.map((h) => (
                     <div
                       key={h}
                       className="py-2.5 text-center text-[11px] font-mono text-slate-400 dark:text-slate-500 border-r last:border-r-0 border-slate-100 dark:border-slate-800/70 tabular-nums"
@@ -187,8 +226,13 @@ export const ChannelMatrixView: React.FC<ChannelMatrixViewProps> = ({
                     {/* Timeline Track */}
                     <div className="relative h-[68px]">
                       {/* Background hourly cells */}
-                      <div className="grid grid-cols-[repeat(24,minmax(0,1fr))] h-full">
-                        {DAY_HOURS.map((h) => {
+                      <div
+                        className="grid h-full"
+                        style={{
+                          gridTemplateColumns: `repeat(${dayHours.length}, minmax(0, 1fr))`,
+                        }}
+                      >
+                        {dayHours.map((h) => {
                           const startStr = `${String(h).padStart(2, '0')}:00`;
                           const endStr = `${String(Math.min(24, h + 2)).padStart(2, '0')}:00`;
                           if (readOnly) {
@@ -222,12 +266,20 @@ export const ChannelMatrixView: React.FC<ChannelMatrixViewProps> = ({
                       </div>
 
                       {/* Rendered Session Bars */}
-                      {channelSessions.map((session) => {
-                        const startMin = Math.max(0, timeToMinutes(session.startTime));
-                        const endMin = Math.min(24 * 60, timeToMinutes(session.endTime));
-                        const totalSpanMin = 24 * 60;
-                        const leftPct = (startMin / totalSpanMin) * 100;
-                        const widthPct = Math.max(3, ((endMin - startMin) / totalSpanMin) * 100);
+                      {channelSessions
+                        .filter((session) => timeToMinutes(session.endTime) > startHour * 60)
+                        .map((session) => {
+                          const startMin = Math.max(
+                            startHour * 60,
+                            timeToMinutes(session.startTime)
+                          );
+                          const endMin = Math.min(24 * 60, timeToMinutes(session.endTime));
+                          const totalSpanMin = (24 - startHour) * 60;
+                          const leftPct = ((startMin - startHour * 60) / totalSpanMin) * 100;
+                          const widthPct = Math.max(
+                            3,
+                            ((endMin - startMin) / totalSpanMin) * 100
+                          );
 
                         const conflicts = conflictsMap.get(session.id) || [];
                         const hasError = conflicts.some((c) => c.severity === 'error');

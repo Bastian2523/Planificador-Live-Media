@@ -24,10 +24,8 @@ interface WeeklyCalendarViewProps {
   readOnly?: boolean;
 }
 
-const START_HOUR = 0;
 const END_HOUR = 24;
 const HOUR_HEIGHT = 56; // px per hour
-const HOURS = Array.from({ length: END_HOUR - START_HOUR }, (_, i) => START_HOUR + i);
 
 export const WeeklyCalendarView: React.FC<WeeklyCalendarViewProps> = ({
   weekDates,
@@ -38,8 +36,15 @@ export const WeeklyCalendarView: React.FC<WeeklyCalendarViewProps> = ({
   onQuickCreate,
   readOnly = false,
 }) => {
+  const [showFull24h, setShowFull24h] = React.useState(false);
+  const startHour = showFull24h ? 0 : 9;
+  const hours = React.useMemo(
+    () => Array.from({ length: END_HOUR - startHour }, (_, i) => startHour + i),
+    [startHour]
+  );
+
   const todayISO = formatDateISO(new Date());
-  const totalHeight = HOURS.length * HOUR_HEIGHT;
+  const totalHeight = hours.length * HOUR_HEIGHT;
 
   const sessionsByDate = React.useMemo(() => {
     const map: Record<string, LiveSession[]> = {};
@@ -49,6 +54,16 @@ export const WeeklyCalendarView: React.FC<WeeklyCalendarViewProps> = ({
     }
     return map;
   }, [weekDates, sessions]);
+
+  const earlyMorningCount = React.useMemo(() => {
+    let count = 0;
+    for (const d of weekDates) {
+      for (const s of sessionsByDate[d] || []) {
+        if (timeToMinutes(s.startTime) < 9 * 60) count++;
+      }
+    }
+    return count;
+  }, [weekDates, sessionsByDate]);
 
   return (
     <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden flex flex-col">
@@ -63,11 +78,37 @@ export const WeeklyCalendarView: React.FC<WeeklyCalendarViewProps> = ({
             Lives simultáneos en canales distintos aparecen lado a lado
           </span>
         </div>
-        <span className="text-slate-500 dark:text-slate-400">
-          {readOnly
-            ? 'Modo solo lectura'
-            : 'Haz clic en cualquier horario vacío para programar'}
-        </span>
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="inline-flex items-center gap-0.5 p-0.5 bg-slate-200/70 dark:bg-slate-800 rounded-md">
+            <button
+              type="button"
+              onClick={() => setShowFull24h(false)}
+              className={`px-2 py-1 text-[11px] font-medium rounded transition-colors cursor-pointer whitespace-nowrap ${
+                !showFull24h
+                  ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 shadow-xs'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+              }`}
+            >
+              09:00–24:00
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowFull24h(true)}
+              className={`px-2 py-1 text-[11px] font-medium rounded transition-colors cursor-pointer whitespace-nowrap ${
+                showFull24h
+                  ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 shadow-xs'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+              }`}
+            >
+              24 horas{!showFull24h && earlyMorningCount > 0 ? ` (${earlyMorningCount})` : ''}
+            </button>
+          </div>
+          <span className="text-slate-500 dark:text-slate-400 hidden sm:inline">
+            {readOnly
+              ? 'Modo solo lectura'
+              : 'Haz clic en cualquier horario vacío para programar'}
+          </span>
+        </div>
       </div>
 
       {/* Scrollable calendar container */}
@@ -131,7 +172,7 @@ export const WeeklyCalendarView: React.FC<WeeklyCalendarViewProps> = ({
               className="border-r border-slate-200 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-950/40 relative select-none"
               style={{ height: totalHeight }}
             >
-              {HOURS.map((hour, i) => (
+              {hours.map((hour, i) => (
                 <div
                   key={hour}
                   className="absolute left-0 right-0 pr-2 text-right text-[11px] font-mono text-slate-400 dark:text-slate-500 tabular-nums"
@@ -151,7 +192,10 @@ export const WeeklyCalendarView: React.FC<WeeklyCalendarViewProps> = ({
             {/* 7 Day Columns */}
             {weekDates.map((dateISO) => {
               const isToday = dateISO === todayISO;
-              const positioned = layoutDaySessions(sessionsByDate[dateISO] || []);
+              const visibleDaySessions = (sessionsByDate[dateISO] || []).filter(
+                (s) => timeToMinutes(s.endTime) > startHour * 60
+              );
+              const positioned = layoutDaySessions(visibleDaySessions);
 
               return (
                 <div
@@ -164,7 +208,7 @@ export const WeeklyCalendarView: React.FC<WeeklyCalendarViewProps> = ({
                   style={{ height: totalHeight }}
                 >
                   {/* Empty hour slots */}
-                  {HOURS.map((hour, i) => {
+                  {hours.map((hour, i) => {
                     const startStr = `${String(hour).padStart(2, '0')}:00`;
                     const endHour = Math.min(24, hour + 2);
                     const endStr = `${String(endHour).padStart(2, '0')}:00`;
@@ -206,9 +250,9 @@ export const WeeklyCalendarView: React.FC<WeeklyCalendarViewProps> = ({
                   {positioned.map(({ session, colIndex, colCount }) => {
                     const startMin = timeToMinutes(session.startTime);
                     const endMin = timeToMinutes(session.endTime);
-                    const clampedStart = Math.max(START_HOUR * 60, startMin);
+                    const clampedStart = Math.max(startHour * 60, startMin);
                     const clampedEnd = Math.min(END_HOUR * 60, endMin);
-                    const topPx = ((clampedStart - START_HOUR * 60) / 60) * HOUR_HEIGHT;
+                    const topPx = ((clampedStart - startHour * 60) / 60) * HOUR_HEIGHT;
                     const heightPx = Math.max(
                       34,
                       ((clampedEnd - clampedStart) / 60) * HOUR_HEIGHT - 3
