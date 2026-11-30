@@ -1,5 +1,5 @@
-import React, { useMemo, useState } from 'react';
-import { Pencil, Plus, Trash2, UserPlus } from 'lucide-react';
+import React, { useMemo, useRef, useState } from 'react';
+import { Check, Pencil, Plus, Trash2, UserPlus, X } from 'lucide-react';
 import { ExperienceTier, HostProfile, LiveSession } from '../types/schedule';
 import {
   formatCurrencyPEN,
@@ -87,6 +87,46 @@ export const PayrollAndTeamView: React.FC<PayrollAndTeamViewProps> = ({
   const [newHostRate, setNewHostRate] = useState('20');
   const [newStoreName, setNewStoreName] = useState('');
 
+  // Inline quick-add state right inside the Personal table
+  const [isAddingInline, setIsAddingInline] = useState(false);
+  const [inlineName, setInlineName] = useState('');
+  const [inlineExp, setInlineExp] = useState<ExperienceTier>('con_experiencia');
+  const [inlinePaid, setInlinePaid] = useState(true);
+  const [inlineRate, setInlineRate] = useState('20');
+  const inlineNameRef = useRef<HTMLInputElement>(null);
+
+  const openInlineAdd = () => {
+    setIsAddingInline(true);
+    setInlineName('');
+    setInlineExp('con_experiencia');
+    setInlinePaid(true);
+    setInlineRate('20');
+    setTimeout(() => inlineNameRef.current?.focus(), 0);
+  };
+
+  const cancelInlineAdd = () => {
+    setIsAddingInline(false);
+    setInlineName('');
+  };
+
+  const commitInlineAdd = () => {
+    const trimmed = inlineName.trim().slice(0, 80);
+    if (!trimmed) {
+      inlineNameRef.current?.focus();
+      return;
+    }
+    const rate = inlinePaid ? Math.max(0, Number(inlineRate) || 0) : 0;
+    onAddHost({
+      name: trimmed,
+      experience: inlineExp,
+      hourlyRate: rate,
+      isPaid: inlinePaid,
+      active: true,
+    });
+    setIsAddingInline(false);
+    setInlineName('');
+  };
+
   const activeSessions = periodMode === 'week' ? weekSessions : decemberSessions;
 
   const payrollRows = useMemo(() => {
@@ -173,7 +213,16 @@ export const PayrollAndTeamView: React.FC<PayrollAndTeamViewProps> = ({
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-4">
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={openInlineAdd}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-50 dark:text-slate-950 bg-crimson-700 dark:bg-periwinkle-300 rounded-md hover:bg-crimson-800 dark:hover:bg-periwinkle-200 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <UserPlus className="w-3.5 h-3.5" />
+              Agregar personal
+            </button>
+
             <div className="flex items-center gap-1 p-1 bg-slate-200/70 dark:bg-slate-800 rounded-lg">
               <button
                 type="button"
@@ -370,11 +419,132 @@ export const PayrollAndTeamView: React.FC<PayrollAndTeamViewProps> = ({
                   </tr>
                 )
               )}
+              {isAddingInline && (
+                <tr className="bg-crimson-50/50 dark:bg-periwinkle-950/30">
+                  <td className="py-2.5 px-5 whitespace-nowrap">
+                    <input
+                      ref={inlineNameRef}
+                      type="text"
+                      maxLength={80}
+                      value={inlineName}
+                      onChange={(e) => setInlineName(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          commitInlineAdd();
+                        } else if (e.key === 'Escape') {
+                          cancelInlineAdd();
+                        }
+                      }}
+                      placeholder="Nombre (ej. Valeria)"
+                      aria-label="Nombre del nuevo personal"
+                      className="w-48 px-2.5 py-1.5 text-xs font-semibold text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-950 border border-crimson-400 dark:border-periwinkle-400 rounded-md placeholder:font-normal placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-crimson-700 dark:focus:ring-periwinkle-300"
+                    />
+                  </td>
+
+                  <td className="py-2.5 px-3 whitespace-nowrap">
+                    <select
+                      value={inlineExp}
+                      onChange={(e) => setInlineExp(e.target.value as ExperienceTier)}
+                      aria-label="Experiencia del nuevo personal"
+                      className="text-xs bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded px-2 py-1.5 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-slate-900 dark:focus:ring-slate-300"
+                    >
+                      <option value="con_experiencia">Con experiencia</option>
+                      <option value="sin_experiencia">Sin experiencia</option>
+                    </select>
+                  </td>
+
+                  <td className="py-2.5 px-3 whitespace-nowrap">
+                    <select
+                      value={inlinePaid ? 'paid' : 'unpaid'}
+                      onChange={(e) => setInlinePaid(e.target.value === 'paid')}
+                      aria-label="Tipo de pago del nuevo personal"
+                      className="text-xs bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded px-2 py-1.5 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-slate-900 dark:focus:ring-slate-300"
+                    >
+                      <option value="paid">Con pago</option>
+                      <option value="unpaid">Sin pago</option>
+                    </select>
+                  </td>
+
+                  <td
+                    colSpan={4}
+                    className="py-2.5 px-3 text-right text-xs text-slate-400 dark:text-slate-500 italic"
+                  >
+                    Nuevo integrante
+                  </td>
+
+                  <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                    {inlinePaid ? (
+                      <div className="inline-flex items-center gap-1 justify-end">
+                        <span className="text-xs text-slate-400 dark:text-slate-500 font-mono">
+                          S/
+                        </span>
+                        <input
+                          type="number"
+                          min={0}
+                          step={1}
+                          value={inlineRate}
+                          onChange={(e) => setInlineRate(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              commitInlineAdd();
+                            } else if (e.key === 'Escape') {
+                              cancelInlineAdd();
+                            }
+                          }}
+                          aria-label="Tarifa por hora del nuevo personal"
+                          className="w-20 text-right font-mono text-xs bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded px-2 py-1.5 text-slate-900 dark:text-slate-100 tabular-nums focus:outline-none focus:ring-2 focus:ring-slate-900 dark:focus:ring-slate-300"
+                        />
+                      </div>
+                    ) : (
+                      <span className="text-xs text-slate-400 dark:text-slate-500">
+                        Sin pago
+                      </span>
+                    )}
+                  </td>
+
+                  <td colSpan={2} className="py-2.5 px-4 text-right whitespace-nowrap">
+                    <div className="inline-flex items-center gap-1.5 justify-end">
+                      <button
+                        type="button"
+                        onClick={commitInlineAdd}
+                        disabled={!inlineName.trim()}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-slate-50 dark:text-slate-950 bg-crimson-700 dark:bg-periwinkle-300 rounded-md hover:bg-crimson-800 dark:hover:bg-periwinkle-200 disabled:opacity-40 transition-colors cursor-pointer"
+                      >
+                        <Check className="w-3.5 h-3.5" />
+                        Guardar
+                      </button>
+                      <button
+                        type="button"
+                        onClick={cancelInlineAdd}
+                        aria-label="Cancelar"
+                        title="Cancelar"
+                        className="p-1.5 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-200/70 dark:hover:bg-slate-800 rounded-md transition-colors cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              )}
             </tbody>
             <tfoot>
               <tr className="border-t-2 border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 font-semibold text-xs text-slate-900 dark:text-slate-100">
                 <td className="py-3 px-5" colSpan={3}>
-                  Total equipo ({hosts.length})
+                  <div className="flex flex-wrap items-center gap-3">
+                    <span>Total equipo ({hosts.length})</span>
+                    {!isAddingInline && (
+                      <button
+                        type="button"
+                        onClick={openInlineAdd}
+                        className="inline-flex items-center gap-1 text-xs font-semibold text-crimson-700 dark:text-periwinkle-300 hover:underline cursor-pointer"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        Añadir personal
+                      </button>
+                    )}
+                  </div>
                 </td>
                 <td className="py-3 px-3 text-right font-mono tabular-nums">
                   {totals.sessions}
