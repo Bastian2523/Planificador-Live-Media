@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <!-- Primal Crimson badge -->
+  <rect x="2" y="2" width="60" height="60" rx="15" fill="#940501" />
+
+  <!-- Calendar rings -->
+  <rect x="21" y="10" width="5" height="11" rx="2.5" fill="#FFF8E6" />
+  <rect x="38" y="10" width="5" height="11" rx="2.5" fill="#FFF8E6" />
+
+  <!-- Calendar body in Latte Silk -->
+  <rect x="12" y="17" width="40" height="36" rx="7" fill="#FFF8E6" />
+
+  <!-- Calendar top header strip in Cloudlight Periwinkle -->
+  <path d="M12 24C12 20.134 15.134 17 19 17H45C48.866 17 52 20.134 52 24V27H12V24Z" fill="#95BBEA" />
+
+  <!-- Centered LIVE play triangle in Primal Crimson -->
+  <path d="M27.5 32.5L41 40L27.5 47.5V32.5Z" fill="#940501" stroke="#940501" stroke-width="1.5" stroke-linejoin="round" />
+</svg>
