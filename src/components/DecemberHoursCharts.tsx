@@ -11,16 +11,19 @@ import {
 import { ChevronDown, ChevronUp } from 'lucide-react';
 import { HostProfile, LiveSession } from '../types/schedule';
 import {
+  MonthWeekOption,
   formatCurrencyPEN,
   formatDateISO,
   formatHours,
   getDurationHours,
   getWeekDates,
 } from '../utils/scheduleUtils';
-import { DECEMBER_WEEKS } from '../data/initialData';
 
 interface DecemberHoursChartsProps {
-  decemberSessions: LiveSession[];
+  monthSessions: LiveSession[];
+  monthLabel: string;
+  monthShortLabel: string;
+  monthWeeks: MonthWeekOption[];
   hosts: HostProfile[];
   isDark?: boolean;
   collapsible?: boolean;
@@ -64,7 +67,10 @@ function shortenLabel(name: string, max = 18): string {
 }
 
 export const DecemberHoursCharts: React.FC<DecemberHoursChartsProps> = ({
-  decemberSessions,
+  monthSessions,
+  monthLabel,
+  monthShortLabel,
+  monthWeeks,
   hosts,
   isDark = false,
   collapsible = false,
@@ -94,7 +100,7 @@ export const DecemberHoursCharts: React.FC<DecemberHoursChartsProps> = ({
       let instagram = 0;
       let facebook = 0;
 
-      for (const s of decemberSessions) {
+      for (const s of monthSessions) {
         if (s.hostId !== host.id && s.secondaryHostId !== host.id) continue;
         const hrs = getDurationHours(s.startTime, s.endTime);
         if (s.account === 'casalinda') casalinda += hrs;
@@ -123,20 +129,20 @@ export const DecemberHoursCharts: React.FC<DecemberHoursChartsProps> = ({
         facebook: Math.round(facebook * 100) / 100,
       };
     });
-  }, [decemberSessions, hosts]);
+  }, [monthSessions, hosts]);
 
-  // 2. Per-week December breakdown (Sem 1..4) with one key per hostId
+  // 2. Per-week breakdown (Sem 1..N) for the selected month with one key per hostId
   const weeklyHostData = useMemo(() => {
-    return DECEMBER_WEEKS.map((w, idx) => {
+    return monthWeeks.map((w) => {
       const dateSet = new Set(getWeekDates(w.monday));
       const row: Record<string, string | number> = {
-        week: `Sem ${idx + 1}`,
-        range: w.label.split('·')[1]?.trim() || formatDateISO(w.monday),
+        week: `Sem ${w.index}`,
+        range: w.shortRange || formatDateISO(w.monday),
       };
 
       for (const h of hosts) {
         let hrs = 0;
-        for (const s of decemberSessions) {
+        for (const s of monthSessions) {
           if ((s.hostId === h.id || s.secondaryHostId === h.id) && dateSet.has(s.date)) {
             hrs += getDurationHours(s.startTime, s.endTime);
           }
@@ -145,9 +151,9 @@ export const DecemberHoursCharts: React.FC<DecemberHoursChartsProps> = ({
       }
       return row;
     });
-  }, [decemberSessions, hosts]);
+  }, [monthSessions, monthWeeks, hosts]);
 
-  const totalDecemberHours = useMemo(
+  const totalMonthHours = useMemo(
     () => hostBreakdown.reduce((sum, item) => sum + item.total, 0),
     [hostBreakdown]
   );
@@ -159,10 +165,10 @@ export const DecemberHoursCharts: React.FC<DecemberHoursChartsProps> = ({
         <div className="min-w-0">
           <div className="flex flex-wrap items-baseline gap-2">
             <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-              Desglose de horas en Diciembre (1 al 24 dic)
+              Desglose de horas · {monthLabel}
             </h2>
             <span className="text-xs font-mono text-slate-500 dark:text-slate-400 tabular-nums">
-              {formatHours(totalDecemberHours)} totales · {hosts.length}{' '}
+              {formatHours(totalMonthHours)} totales · {hosts.length}{' '}
               {hosts.length === 1 ? 'integrante' : 'integrantes'}
             </span>
           </div>
@@ -180,7 +186,7 @@ export const DecemberHoursCharts: React.FC<DecemberHoursChartsProps> = ({
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
                 }`}
               >
-                Por semana (1–4)
+                Por semana (1–{monthWeeks.length})
               </button>
               <button
                 type="button"
@@ -220,9 +226,9 @@ export const DecemberHoursCharts: React.FC<DecemberHoursChartsProps> = ({
 
       {!collapsed && (
         <>
-          {decemberSessions.length === 0 ? (
+          {monthSessions.length === 0 ? (
             <div className="py-10 px-6 text-center text-xs text-slate-500 dark:text-slate-400">
-              No hay transmisiones registradas entre el 1 y el 24 de diciembre para graficar.
+              No hay transmisiones registradas en {monthLabel.toLowerCase()} para graficar.
             </div>
           ) : (
             <div className="grid grid-cols-1 lg:grid-cols-2 divide-y lg:divide-y-0 lg:divide-x divide-slate-200 dark:divide-slate-800">
@@ -234,7 +240,7 @@ export const DecemberHoursCharts: React.FC<DecemberHoursChartsProps> = ({
                       Horas por integrante y cuenta
                     </h3>
                     <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                      Acumulado del 1 al 24 de diciembre
+                      Acumulado de {monthLabel.toLowerCase()}
                     </p>
                   </div>
 
@@ -304,11 +310,11 @@ export const DecemberHoursCharts: React.FC<DecemberHoursChartsProps> = ({
                                   <span>{formatHours(data.multimark)}</span>
                                 </div>
                                 <div className="pt-1 mt-1 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-4 font-semibold text-slate-900 dark:text-slate-100">
-                                  <span>Total dic</span>
+                                  <span>Total {monthShortLabel}</span>
                                   <span>{formatHours(data.total)}</span>
                                 </div>
                                 <div className="flex items-center justify-between gap-4 text-slate-500 dark:text-slate-400">
-                                  <span>Pago dic</span>
+                                  <span>Pago {monthShortLabel}</span>
                                   <span>
                                     {data.isPaid
                                       ? formatCurrencyPEN(data.totalPay)
@@ -358,10 +364,10 @@ export const DecemberHoursCharts: React.FC<DecemberHoursChartsProps> = ({
                     <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                       <div>
                         <h3 className="text-xs font-semibold text-slate-900 dark:text-slate-100">
-                          Evolución semanal en diciembre
+                          Evolución semanal · {monthLabel}
                         </h3>
                         <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                          Horas trabajadas por integrante en cada semana (hasta 24 dic)
+                          Horas trabajadas por integrante en cada semana del mes
                         </p>
                       </div>
 
@@ -462,10 +468,11 @@ export const DecemberHoursCharts: React.FC<DecemberHoursChartsProps> = ({
                     </div>
 
                     <div className="mt-3 pt-2.5 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums">
-                      <span>Sem 1: 1–6 dic</span>
-                      <span>Sem 2: 7–13 dic</span>
-                      <span>Sem 3: 14–20 dic</span>
-                      <span>Sem 4: 21–24 dic</span>
+                      {monthWeeks.map((w) => (
+                        <span key={w.mondayISO}>
+                          Sem {w.index}: {w.shortRange}
+                        </span>
+                      ))}
                     </div>
                   </>
                 ) : (
@@ -476,7 +483,7 @@ export const DecemberHoursCharts: React.FC<DecemberHoursChartsProps> = ({
                           Horas por integrante y red social
                         </h3>
                         <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                          Distribución entre TikTok, Instagram y Facebook en diciembre
+                          Distribución entre TikTok, Instagram y Facebook en {monthLabel.toLowerCase()}
                         </p>
                       </div>
 
@@ -561,7 +568,7 @@ export const DecemberHoursCharts: React.FC<DecemberHoursChartsProps> = ({
                                       <span>{formatHours(data.facebook)}</span>
                                     </div>
                                     <div className="pt-1 mt-1 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-4 font-semibold text-slate-900 dark:text-slate-100">
-                                      <span>Total dic</span>
+                                      <span>Total {monthShortLabel}</span>
                                       <span>{formatHours(data.total)}</span>
                                     </div>
                                   </div>

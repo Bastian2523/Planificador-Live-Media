@@ -252,6 +252,91 @@
         "updatedAt"
       ]
     },
+    "AttendanceLog": {
+      "title": "AttendanceLog",
+      "description": "Registro de asistencia con hora de ingreso y salida por integrante para control de horas trabajadas.",
+      "type": "object",
+      "properties": {
+        "workspaceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Identificador del espacio de trabajo padre (main)."
+        },
+        "hostId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "ID del integrante en hosts."
+        },
+        "date": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "Fecha YYYY-MM-DD."
+        },
+        "checkIn": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 5,
+          "pattern": "^\\d{2}:\\d{2}$",
+          "description": "Hora de ingreso HH:mm."
+        },
+        "checkOut": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 5,
+          "pattern": "^(\\d{2}:\\d{2})?$",
+          "description": "Hora de salida HH:mm (vacío si sigue en turno)."
+        },
+        "breakMinutes": {
+          "type": "number",
+          "description": "Minutos de descanso a descontar (0 a 480)."
+        },
+        "store": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 80,
+          "description": "Tienda opcional donde trabajó el turno."
+        },
+        "notes": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 300,
+          "description": "Observaciones opcionales."
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID del usuario que registró o modificó la asistencia."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Marca de tiempo de creación del servidor."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Marca de tiempo de última actualización del servidor."
+        }
+      },
+      "required": [
+        "workspaceId",
+        "hostId",
+        "date",
+        "checkIn",
+        "breakMinutes",
+        "updatedBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
     "LegacyUserWorkspace": {
       "title": "LegacyUserWorkspace",
       "description": "Espacio personal previo conservado solo para migración segura del propietario.",
@@ -283,6 +368,10 @@
     "/workspaces/{workspaceId}/sessions/{sessionId}": {
       "schema": { "$ref": "#/entities/LiveSession" },
       "description": "Subcolección de transmisiones en vivo del espacio compartido."
+    },
+    "/workspaces/{workspaceId}/attendanceLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AttendanceLog" },
+      "description": "Subcolección de registros de ingreso y salida (control de horas) del personal."
     },
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/LegacyUserWorkspace" },

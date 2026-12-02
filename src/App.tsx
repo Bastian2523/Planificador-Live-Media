@@ -6,6 +6,7 @@ import {
   CalendarRange,
   ChevronLeft,
   ChevronRight,
+  Clock,
   Cloud,
   CopyPlus,
   Download,
@@ -23,6 +24,7 @@ import {
 } from 'lucide-react';
 import {
   AccountId,
+  AttendanceLog,
   FilterState,
   HostProfile,
   LiveSession,
@@ -34,6 +36,7 @@ import {
 import {
   ACCOUNTS,
   ACCOUNT_LIST,
+  MONTH_NAMES_ES,
   NETWORKS,
   NETWORK_LIST,
   addDays,
@@ -45,25 +48,25 @@ import {
   formatShortDateES,
   formatWeekRangeLabel,
   getDurationHours,
+  getMonthDateBounds,
+  getMonthWeeks,
   getSessionTotalCost,
   getWeekDates,
+  getWeekStartMonday,
   parseDateISO,
 } from './utils/scheduleUtils';
 import {
-  CAMPAIGN_MONTH_INDEX,
   CAMPAIGN_YEAR,
-  DECEMBER_END_ISO,
-  DECEMBER_START_ISO,
-  DECEMBER_START_WEEK_MONDAY,
-  DECEMBER_WEEKS,
   DEFAULT_HOSTS,
   DEFAULT_STORES,
 } from './data/initialData';
 import { auth } from './firebase';
 import {
   batchReplaceSessionsInCloud,
+  createAttendanceLogInCloud,
   createHostInCloud,
   createSessionInCloud,
+  deleteAttendanceLogInCloud,
   deleteHostInCloud,
   deleteSessionInCloud,
   ensureSharedWorkspace,
@@ -72,6 +75,7 @@ import {
   saveWorkspaceTheme,
   subscribeSharedWorkspace,
   subscribeTeamMembers,
+  updateAttendanceLogInCloud,
   updateHostInCloud,
   updateSessionInCloud,
 } from './services/firestoreService';
@@ -79,6 +83,7 @@ import { WeeklyCalendarView } from './components/WeeklyCalendarView';
 import { ChannelMatrixView } from './components/ChannelMatrixView';
 import { ScheduleTableView } from './components/ScheduleTableView';
 import { PayrollAndTeamView } from './components/PayrollAndTeamView';
+import { AttendanceTrackerView } from './components/AttendanceTrackerView';
 import { LiveFormDraft, LiveFormModal } from './components/LiveFormModal';
 import { DecemberHoursCharts } from './components/DecemberHoursCharts';
 import {
@@ -92,9 +97,12 @@ const STORAGE_KEYS = {
   sessions: 'livegrid_sessions_v3',
   hosts: 'livegrid_hosts_v2',
   stores: 'livegrid_stores_v2',
+  attendance: 'livegrid_attendance_v1',
   theme: 'livegrid_theme_v3',
   decTemplateCleared: 'livegrid_dec_cleared_v1',
 };
+
+const YEAR_OPTIONS = [2025, 2026, 2027, 2028, 2029, 2030, 2031, 2032];
 
 const ROLE_LABELS: Record<UserRole, string> = {
   admin: 'Administrador',
@@ -137,10 +145,10 @@ export default function App() {
     return false;
   });
 
-  const [weekStart, setWeekStart] = useState<Date>(() => DECEMBER_START_WEEK_MONDAY);
+  const [weekStart, setWeekStart] = useState<Date>(() => getWeekStartMonday(new Date()));
   const [activeView, setActiveView] = useState<ViewMode>('calendar');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [confirmClearDecember, setConfirmClearDecember] = useState(false);
+  const [confirmClearMonth, setConfirmClearMonth] = useState(false);
 
   const [hosts, setHosts] = useState<HostProfile[]>(() =>
     loadFromStorage(STORAGE_KEYS.hosts, () => DEFAULT_HOSTS)
@@ -150,6 +158,9 @@ export default function App() {
   );
   const [sessions, setSessions] = useState<LiveSession[]>(() =>
     loadFromStorage(STORAGE_KEYS.sessions, () => [])
+  );
+  const [attendanceLogs, setAttendanceLogs] = useState<AttendanceLog[]>(() =>
+    loadFromStorage(STORAGE_KEYS.attendance, () => [])
   );
 
   // Refs to pass latest local snapshot during first-time Admin workspace migration
@@ -168,7 +179,7 @@ export default function App() {
 
   const [modalOpen, setModalOpen] = useState(false);
   const [modalDraft, setModalDraft] = useState<LiveFormDraft>(() => ({
-    date: DECEMBER_START_ISO,
+    date: formatDateISO(new Date()),
     startTime: '14:00',
     endTime: '16:00',
     account: 'casalinda',
@@ -360,6 +371,9 @@ export default function App() {
                 }
               }
             },
+            onAttendanceLogs: (cloudLogs) => {
+              setAttendanceLogs(cloudLogs);
+            },
           },
           (err) => {
             if (active) setCloudError(err);
@@ -416,6 +430,14 @@ export default function App() {
   }, [stores]);
 
   useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEYS.attendance, JSON.stringify(attendanceLogs));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [attendanceLogs]);
+
+  useEffect(() => {
     if (!toast) return;
     const timer = window.setTimeout(() => setToast(null), 3800);
     return () => window.clearTimeout(timer);
@@ -451,6 +473,40 @@ export default function App() {
   const weekLabel = useMemo(() => formatWeekRangeLabel(weekStart), [weekStart]);
   const activeWeekStartISO = formatDateISO(weekStart);
 
+  // Derive active Month & Year from Thursday of the current week (ISO week-month rule)
+  // so boundary weeks (e.g., 30 nov – 6 dic) map cleanly to the month with >=4 days.
+  const activeAnchorDate = useMemo(() => addDays(weekStart, 3), [weekStart]);
+  const activeYear = activeAnchorDate.getFullYear();
+  const activeMonth = activeAnchorDate.getMonth();
+
+  const activeMonthBounds = useMemo(
+    () => getMonthDateBounds(activeYear, activeMonth),
+    [activeYear, activeMonth]
+  );
+
+  const activeMonthWeeks = useMemo(
+    () => getMonthWeeks(activeYear, activeMonth),
+    [activeYear, activeMonth]
+  );
+
+  const yearOptions = useMemo(() => {
+    const set = new Set<number>([...YEAR_OPTIONS, activeYear, activeYear + 1]);
+    return Array.from(set).sort((a, b) => a - b);
+  }, [activeYear]);
+
+  const handleSelectMonthYear = (nextYear: number, nextMonth: number) => {
+    const weeks = getMonthWeeks(nextYear, nextMonth);
+    if (weeks.length > 0) {
+      setWeekStart(weeks[0].monday);
+    }
+    setConfirmClearMonth(false);
+  };
+
+  const handleStepMonth = (delta: number) => {
+    const next = new Date(activeYear, activeMonth + delta, 1);
+    handleSelectMonthYear(next.getFullYear(), next.getMonth());
+  };
+
   const hostsById = useMemo(() => {
     const map: Record<string, HostProfile> = {};
     for (const h of hosts) map[h.id] = h;
@@ -463,13 +519,14 @@ export default function App() {
     [sessions, weekDateSet]
   );
 
-  // All sessions in December campaign (Dec 1 – Dec 24)
-  const decemberSessionsAll = useMemo(
+  // All sessions in active selected month & year
+  const monthSessionsAll = useMemo(
     () =>
       sessions.filter(
-        (s) => s.date >= DECEMBER_START_ISO && s.date <= DECEMBER_END_ISO
+        (s) =>
+          s.date >= activeMonthBounds.startISO && s.date <= activeMonthBounds.endISO
       ),
-    [sessions]
+    [sessions, activeMonthBounds]
   );
 
   const conflictsMap = useMemo(
@@ -500,7 +557,7 @@ export default function App() {
     filters.hostId !== 'all' ||
     filters.store !== 'all';
 
-  // Weekly & December KPI summary (respecting isPaid for both Personal 1 & Personal 2)
+  // Weekly & Monthly KPI summary (respecting isPaid for both Personal 1 & Personal 2)
   const weekStats = useMemo(() => {
     let casalindaHours = 0;
     let multimarkHours = 0;
@@ -513,9 +570,9 @@ export default function App() {
       estimatedWeekPay += getSessionTotalCost(s, hostsById);
     }
 
-    let estimatedDecemberPay = 0;
-    for (const s of decemberSessionsAll) {
-      estimatedDecemberPay += getSessionTotalCost(s, hostsById);
+    let estimatedMonthPay = 0;
+    for (const s of monthSessionsAll) {
+      estimatedMonthPay += getSessionTotalCost(s, hostsById);
     }
 
     const errorSessionIds = Array.from(conflictsMap.entries())
@@ -528,10 +585,10 @@ export default function App() {
       casalindaHours,
       multimarkHours,
       estimatedWeekPay,
-      estimatedDecemberPay,
+      estimatedMonthPay,
       errorSessionIds,
     };
-  }, [weekSessionsAll, decemberSessionsAll, hostsById, conflictsMap]);
+  }, [weekSessionsAll, monthSessionsAll, hostsById, conflictsMap]);
 
   // ── Auth & RBAC Access Gates ──
   if (!authReady || (user && user.emailVerified && (membershipLoading || !membershipResolved))) {
@@ -590,7 +647,10 @@ export default function App() {
       filters.network !== 'all' ? filters.network : 'tiktok';
 
     const defaultDate =
-      weekDates.find((d) => d >= DECEMBER_START_ISO) || weekDates[0];
+      weekDates.find(
+        (d) =>
+          d >= activeMonthBounds.startISO && d <= activeMonthBounds.endISO
+      ) || weekDates[0];
 
     setModalDraft({
       date: defaultDate,
@@ -688,7 +748,7 @@ export default function App() {
     });
   };
 
-  const handleRepeatThroughDec24 = async () => {
+  const handleRepeatThroughMonthEnd = async () => {
     if (!canEdit) return;
     if (weekSessionsAll.length === 0) {
       showToast('No hay transmisiones en esta semana para repetir');
@@ -706,8 +766,8 @@ export default function App() {
     const weekEndISO = weekDates[6];
     const generated: LiveSession[] = [];
 
-    for (let day = 1; day <= 24; day++) {
-      const target = new Date(CAMPAIGN_YEAR, CAMPAIGN_MONTH_INDEX, day);
+    for (let day = 1; day <= activeMonthBounds.daysInMonth; day++) {
+      const target = new Date(activeYear, activeMonth, day);
       const targetISO = formatDateISO(target);
       if (targetISO <= weekEndISO) continue;
       const slots = byWeekday.get(target.getDay()) || [];
@@ -721,20 +781,20 @@ export default function App() {
     }
 
     if (generated.length === 0) {
-      showToast('Ya estás en la última semana hasta el 24 de diciembre');
+      showToast(`Ya estás en la última semana de ${activeMonthBounds.label.toLowerCase()}`);
       return;
     }
 
     const idsToDelete = sessions
-      .filter((s) => s.date > weekEndISO && s.date <= DECEMBER_END_ISO)
+      .filter((s) => s.date > weekEndISO && s.date <= activeMonthBounds.endISO)
       .map((s) => s.id);
 
     setSessions((prev) => [
-      ...prev.filter((s) => !(s.date > weekEndISO && s.date <= DECEMBER_END_ISO)),
+      ...prev.filter((s) => !(s.date > weekEndISO && s.date <= activeMonthBounds.endISO)),
       ...generated,
     ]);
     showToast(
-      `Horario repetido en todo diciembre hasta el 24 dic (${generated.length} lives actualizados)`
+      `Horario repetido en ${activeMonthBounds.label.toLowerCase()} (${generated.length} lives actualizados)`
     );
 
     try {
@@ -778,29 +838,76 @@ export default function App() {
     }
   };
 
-  const handleClearAllDecember = async () => {
+  const handleClearActiveMonth = async () => {
     if (!canEdit) return;
-    setConfirmClearDecember(false);
+    setConfirmClearMonth(false);
 
-    const decStart = `${CAMPAIGN_YEAR}-12-01`;
-    const decEnd = `${CAMPAIGN_YEAR}-12-31`;
+    const { startISO, endISO, label } = activeMonthBounds;
     const idsToDelete = sessions
-      .filter((s) => s.date >= decStart && s.date <= decEnd)
+      .filter((s) => s.date >= startISO && s.date <= endISO)
       .map((s) => s.id);
 
     if (idsToDelete.length === 0) {
-      showToast('Diciembre ya está completamente vacío');
+      showToast(`${label} ya está completamente vacío`);
       return;
     }
 
     const fallbackHostId = hosts[0]?.id || DEFAULT_HOSTS[0].id;
     setSessions((prev) =>
-      prev.filter((s) => s.date < decStart || s.date > decEnd)
+      prev.filter((s) => s.date < startISO || s.date > endISO)
     );
-    showToast(`Se borraron ${idsToDelete.length} lives de diciembre`);
+    showToast(`Se borraron ${idsToDelete.length} lives de ${label.toLowerCase()}`);
 
     try {
       await batchReplaceSessionsInCloud(user.uid, idsToDelete, [], fallbackHostId);
+    } catch (err) {
+      setCloudError(err instanceof Error ? err : new Error(String(err)));
+    }
+  };
+
+  // ── Attendance (Check-in / Check-out) Handlers ──
+  const handleCreateAttendanceLog = async (data: Omit<AttendanceLog, 'id'>) => {
+    if (!canEdit) return;
+    const newLog: AttendanceLog = {
+      ...data,
+      id: `att-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    };
+    setAttendanceLogs((prev) => [...prev, newLog]);
+    const hostName = hostsById[newLog.hostId]?.name || 'Personal';
+    showToast(
+      newLog.checkOut
+        ? `Asistencia registrada para ${hostName} (${newLog.checkIn}–${newLog.checkOut})`
+        : `Ingreso marcado para ${hostName} (${newLog.checkIn})`
+    );
+
+    try {
+      await createAttendanceLogInCloud(user.uid, newLog);
+    } catch (err) {
+      setCloudError(err instanceof Error ? err : new Error(String(err)));
+    }
+  };
+
+  const handleUpdateAttendanceLog = async (updated: AttendanceLog) => {
+    if (!canEdit) return;
+    setAttendanceLogs((prev) =>
+      prev.map((item) => (item.id === updated.id ? updated : item))
+    );
+    showToast('Registro de horas actualizado');
+
+    try {
+      await updateAttendanceLogInCloud(user.uid, updated);
+    } catch (err) {
+      setCloudError(err instanceof Error ? err : new Error(String(err)));
+    }
+  };
+
+  const handleDeleteAttendanceLog = async (logId: string) => {
+    if (!canEdit) return;
+    setAttendanceLogs((prev) => prev.filter((item) => item.id !== logId));
+    showToast('Registro de asistencia eliminado');
+
+    try {
+      await deleteAttendanceLogInCloud(logId);
     } catch (err) {
       setCloudError(err instanceof Error ? err : new Error(String(err)));
     }
@@ -911,6 +1018,7 @@ export default function App() {
     { id: 'calendar', label: 'Calendario semanal', icon: <Calendar className="w-4 h-4" /> },
     { id: 'matrix', label: 'Matriz 6 canales', icon: <LayoutGrid className="w-4 h-4" /> },
     { id: 'table', label: 'Tabla cronograma', icon: <Table2 className="w-4 h-4" /> },
+    { id: 'attendance', label: 'Control de horas', icon: <Clock className="w-4 h-4" /> },
     ...(canEdit
       ? [{ id: 'team' as ViewMode, label: 'Personal y pagos', icon: <Users className="w-4 h-4" /> }]
       : []),
@@ -1004,23 +1112,73 @@ export default function App() {
 
       {/* Scrollable Sidebar Body */}
       <div className="p-4 space-y-4 overflow-y-auto flex-1">
-        {/* December 1–24 Quick Week Switcher */}
-        <div>
-          <div className="text-xs font-semibold text-slate-900 dark:text-slate-100 mb-1.5">
-            Campaña Diciembre (1–24)
+        {/* Dynamic Multi-Year Month & Week Switcher */}
+        <div className="space-y-2">
+          <div className="flex items-center justify-between gap-1">
+            <span className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+              Periodo por semanas
+            </span>
+            <div className="inline-flex items-center gap-0.5">
+              <button
+                type="button"
+                onClick={() => handleStepMonth(-1)}
+                aria-label="Mes anterior"
+                title="Mes anterior"
+                className="p-1 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 rounded transition-colors cursor-pointer"
+              >
+                <ChevronLeft className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => handleStepMonth(1)}
+                aria-label="Mes siguiente"
+                title="Mes siguiente"
+                className="p-1 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 rounded transition-colors cursor-pointer"
+              >
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
           </div>
+
+          <div className="grid grid-cols-[1fr_76px] gap-1.5">
+            <select
+              aria-label="Seleccionar mes"
+              value={activeMonth}
+              onChange={(e) => handleSelectMonthYear(activeYear, Number(e.target.value))}
+              className="w-full px-2 py-1.5 text-xs font-medium bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-md text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-crimson-700 dark:focus:ring-periwinkle-300"
+            >
+              {MONTH_NAMES_ES.map((name, idx) => (
+                <option key={name} value={idx}>
+                  {name}
+                </option>
+              ))}
+            </select>
+            <select
+              aria-label="Seleccionar año"
+              value={activeYear}
+              onChange={(e) => handleSelectMonthYear(Number(e.target.value), activeMonth)}
+              className="w-full px-2 py-1.5 text-xs font-mono font-medium bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-md text-slate-800 dark:text-slate-200 tabular-nums focus:outline-none focus:ring-2 focus:ring-crimson-700 dark:focus:ring-periwinkle-300"
+            >
+              {yearOptions.map((yr) => (
+                <option key={yr} value={yr}>
+                  {yr}
+                </option>
+              ))}
+            </select>
+          </div>
+
           <div className="grid grid-cols-2 gap-1">
-            {DECEMBER_WEEKS.map((w) => {
-              const iso = formatDateISO(w.monday);
-              const isSelected = iso === activeWeekStartISO;
+            {activeMonthWeeks.map((w) => {
+              const isSelected = w.mondayISO === activeWeekStartISO;
               return (
                 <button
-                  key={iso}
+                  key={w.mondayISO}
                   type="button"
                   onClick={() => {
                     setWeekStart(w.monday);
                     setMobileMenuOpen(false);
                   }}
+                  title={w.label}
                   className={`px-2 py-1.5 text-[11px] font-medium rounded border text-left transition-colors truncate cursor-pointer tabular-nums ${
                     isSelected
                       ? 'bg-crimson-700 dark:bg-periwinkle-300 text-slate-50 dark:text-slate-950 border-crimson-700 dark:border-periwinkle-300 font-semibold'
@@ -1185,11 +1343,11 @@ export default function App() {
             <>
               <button
                 type="button"
-                onClick={handleRepeatThroughDec24}
+                onClick={handleRepeatThroughMonthEnd}
                 className="w-full flex items-center gap-2 px-2.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-md transition-colors text-left cursor-pointer"
               >
                 <CalendarRange className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" />
-                <span>Repetir semana hasta 24 dic</span>
+                <span>Repetir semana en el mes</span>
               </button>
               <button
                 type="button"
@@ -1204,30 +1362,34 @@ export default function App() {
           <button
             type="button"
             onClick={() =>
-              exportScheduleCSV(decemberSessionsAll, hostsById, 'diciembre-1-24')
+              exportScheduleCSV(
+                monthSessionsAll,
+                hostsById,
+                activeMonthBounds.shortLabel
+              )
             }
             className="w-full flex items-center gap-2 px-2.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-md transition-colors text-left cursor-pointer"
           >
             <Download className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" />
-            <span>Exportar diciembre (CSV)</span>
+            <span>Exportar {activeMonthBounds.shortLabel} (CSV)</span>
           </button>
           {canEdit &&
-            (confirmClearDecember ? (
+            (confirmClearMonth ? (
               <div className="p-2 rounded-md border border-crimson-200 dark:border-crimson-500/40 bg-crimson-50/70 dark:bg-crimson-950/40 space-y-2">
                 <div className="text-[11px] font-medium text-crimson-800 dark:text-crimson-200">
-                  ¿Borrar todos los lives de diciembre?
+                  ¿Borrar todos los lives de {activeMonthBounds.label.toLowerCase()}?
                 </div>
                 <div className="flex items-center gap-1.5">
                   <button
                     type="button"
-                    onClick={handleClearAllDecember}
+                    onClick={handleClearActiveMonth}
                     className="flex-1 px-2 py-1 text-[11px] font-semibold text-slate-50 bg-crimson-700 hover:bg-crimson-800 rounded cursor-pointer"
                   >
                     Sí, borrar
                   </button>
                   <button
                     type="button"
-                    onClick={() => setConfirmClearDecember(false)}
+                    onClick={() => setConfirmClearMonth(false)}
                     className="flex-1 px-2 py-1 text-[11px] font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded cursor-pointer"
                   >
                     Cancelar
@@ -1237,11 +1399,11 @@ export default function App() {
             ) : (
               <button
                 type="button"
-                onClick={() => setConfirmClearDecember(true)}
+                onClick={() => setConfirmClearMonth(true)}
                 className="w-full flex items-center gap-2 px-2.5 py-2 text-xs font-medium text-crimson-700 dark:text-crimson-300 hover:bg-crimson-50 dark:hover:bg-crimson-950/40 rounded-md transition-colors text-left cursor-pointer"
               >
                 <Trash2 className="w-3.5 h-3.5 shrink-0" />
-                <span>Limpiar todo diciembre</span>
+                <span>Limpiar {activeMonthBounds.shortLabel}</span>
               </button>
             ))}
         </div>
@@ -1334,10 +1496,10 @@ export default function App() {
               </button>
               <button
                 type="button"
-                onClick={() => setWeekStart(DECEMBER_START_WEEK_MONDAY)}
+                onClick={() => setWeekStart(getWeekStartMonday(new Date()))}
                 className="px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
-                1 dic
+                Hoy
               </button>
               <span className="hidden sm:inline-block px-2 text-xs font-mono font-medium text-slate-800 dark:text-slate-200 tabular-nums whitespace-nowrap">
                 {weekLabel}
@@ -1432,14 +1594,14 @@ export default function App() {
               {canEdit && (
                 <div className="px-4 py-3">
                   <div className="text-xs text-slate-500 dark:text-slate-400">
-                    Pago semana · Acum. dic (1–24)
+                    Pago semana · Acum. {activeMonthBounds.shortLabel}
                   </div>
                   <div className="mt-1 flex items-baseline gap-2 flex-wrap">
                     <span className="text-lg font-bold font-mono text-slate-900 dark:text-slate-100 tabular-nums">
                       {formatCurrencyPEN(weekStats.estimatedWeekPay)}
                     </span>
                     <span className="text-xs font-mono text-slate-500 dark:text-slate-400 tabular-nums">
-                      ({formatCurrencyPEN(weekStats.estimatedDecemberPay)} mes)
+                      ({formatCurrencyPEN(weekStats.estimatedMonthPay)} mes)
                     </span>
                   </div>
                 </div>
@@ -1477,7 +1639,10 @@ export default function App() {
           )}
 
           {/* Active Filters Summary Line */}
-          {hasActiveFilters && activeView !== 'team' && activeView !== 'users' && (
+          {hasActiveFilters &&
+            activeView !== 'team' &&
+            activeView !== 'users' &&
+            activeView !== 'attendance' && (
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-400">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="font-medium text-slate-900 dark:text-slate-100">
@@ -1527,10 +1692,13 @@ export default function App() {
             </div>
           )}
 
-          {/* Recharts December Hours Breakdown Section */}
+          {/* Recharts Monthly Hours Breakdown Section */}
           {(activeView === 'calendar' || activeView === 'team') && (
             <DecemberHoursCharts
-              decemberSessions={decemberSessionsAll}
+              monthSessions={monthSessionsAll}
+              monthLabel={activeMonthBounds.label}
+              monthShortLabel={activeMonthBounds.shortLabel}
+              monthWeeks={activeMonthWeeks}
               hosts={hosts}
               isDark={isDark}
               collapsible={activeView === 'calendar'}
@@ -1583,11 +1751,33 @@ export default function App() {
             />
           )}
 
+          {activeView === 'attendance' && (
+            <AttendanceTrackerView
+              logs={attendanceLogs}
+              weekDates={weekDates}
+              weekLabel={weekLabel}
+              monthBounds={activeMonthBounds}
+              weekSessions={weekSessionsAll}
+              monthSessions={monthSessionsAll}
+              hosts={hosts}
+              hostsById={hostsById}
+              stores={stores}
+              onCreateLog={handleCreateAttendanceLog}
+              onUpdateLog={handleUpdateAttendanceLog}
+              onDeleteLog={handleDeleteAttendanceLog}
+              onUpdateHost={handleUpdateHost}
+              onDeleteHost={handleDeleteHost}
+              readOnly={!canEdit}
+            />
+          )}
+
           {activeView === 'team' && canEdit && (
             <PayrollAndTeamView
               weekSessions={weekSessionsAll}
-              decemberSessions={decemberSessionsAll}
+              monthSessions={monthSessionsAll}
               weekLabel={weekLabel}
+              monthLabel={activeMonthBounds.label}
+              monthShortLabel={activeMonthBounds.shortLabel}
               hosts={hosts}
               stores={stores}
               onAddHost={handleAddHost}

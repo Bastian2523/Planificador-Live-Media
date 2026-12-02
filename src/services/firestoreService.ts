@@ -24,7 +24,13 @@ import {
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 import { OperationType, auth, db, handleFirestoreError } from '../firebase';
-import { HostProfile, LiveSession, TeamMember, UserRole } from '../types/schedule';
+import {
+  AttendanceLog,
+  HostProfile,
+  LiveSession,
+  TeamMember,
+  UserRole,
+} from '../types/schedule';
 
 export const MAIN_WORKSPACE_ID = 'main';
 export const BOOTSTRAP_ADMIN_EMAIL = 'vmadrida23@gmail.com';
@@ -57,6 +63,21 @@ function sanitizeRate(rate: number, isPaid: boolean): number {
   const num = Number(rate);
   if (!Number.isFinite(num) || num < 0) return 0;
   return Math.min(10000, Math.round(num * 100) / 100);
+}
+
+function sanitizeBreakMinutes(value: number): number {
+  const num = Number(value);
+  if (!Number.isFinite(num) || num < 0) return 0;
+  return Math.min(480, Math.round(num));
+}
+
+function sanitizeOptionalTime(value?: string): string {
+  const trimmed = (value || '').trim();
+  return /^\d{2}:\d{2}$/.test(trimmed) ? trimmed : '';
+}
+
+function sanitizeOptionalStore(value?: string): string {
+  return (value || '').trim().slice(0, 80);
 }
 
 function sanitizeStores(stores: string[]): string[] {
@@ -348,6 +369,7 @@ export function subscribeSharedWorkspace(
     onWorkspace: (data: WorkspaceDocData) => void;
     onHosts: (hosts: HostProfile[]) => void;
     onSessions: (sessions: LiveSession[]) => void;
+    onAttendanceLogs: (logs: AttendanceLog[]) => void;
   },
   onError: (err: Error) => void
 ): Unsubscribe {
@@ -450,10 +472,49 @@ export function subscribeSharedWorkspace(
     }
   );
 
+  const attendanceQuery = query(
+    collection(db, 'workspaces', MAIN_WORKSPACE_ID, 'attendanceLogs'),
+    where('workspaceId', '==', MAIN_WORKSPACE_ID)
+  );
+  const unsubAttendance = onSnapshot(
+    attendanceQuery,
+    (snapshot) => {
+      const list: AttendanceLog[] = snapshot.docs.map((docSnap) => {
+        const d = docSnap.data();
+        return {
+          id: docSnap.id,
+          hostId: String(d.hostId),
+          date: String(d.date),
+          checkIn: String(d.checkIn),
+          checkOut:
+            typeof d.checkOut === 'string' && d.checkOut.trim().length === 5
+              ? String(d.checkOut)
+              : undefined,
+          breakMinutes: Number(d.breakMinutes || 0),
+          store: d.store ? String(d.store) : undefined,
+          notes: d.notes ? String(d.notes) : undefined,
+        };
+      });
+      callbacks.onAttendanceLogs(list);
+    },
+    (error) => {
+      try {
+        handleFirestoreError(
+          error,
+          OperationType.LIST,
+          `workspaces/${MAIN_WORKSPACE_ID}/attendanceLogs`
+        );
+      } catch (wrapped) {
+        onError(wrapped as Error);
+      }
+    }
+  );
+
   return () => {
     unsubWorkspace();
     unsubHosts();
     unsubSessions();
+    unsubAttendance();
   };
 }
 
@@ -868,5 +929,64 @@ export async function batchReplaceSessionsInCloud(
         `workspaces/${MAIN_WORKSPACE_ID}/sessions`
       );
     }
+  }
+}
+
+// ── Attendance Log CRUD Helpers ──
+
+export async function createAttendanceLogInCloud(
+  uid: string,
+  log: AttendanceLog
+): Promise<void> {
+  const safeId = sanitizeId(log.id, 'att');
+  const path = `workspaces/${MAIN_WORKSPACE_ID}/attendanceLogs/${safeId}`;
+  try {
+    await setDoc(doc(db, 'workspaces', MAIN_WORKSPACE_ID, 'attendanceLogs', safeId), {
+      workspaceId: MAIN_WORKSPACE_ID,
+      hostId: sanitizeId(log.hostId, 'host'),
+      date: log.date,
+      checkIn: log.checkIn,
+      checkOut: sanitizeOptionalTime(log.checkOut),
+      breakMinutes: sanitizeBreakMinutes(log.breakMinutes),
+      store: sanitizeOptionalStore(log.store),
+      notes: sanitizeOptionalNotes(log.notes),
+      updatedBy: uid,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function updateAttendanceLogInCloud(
+  uid: string,
+  log: AttendanceLog
+): Promise<void> {
+  const safeId = sanitizeId(log.id, 'att');
+  const path = `workspaces/${MAIN_WORKSPACE_ID}/attendanceLogs/${safeId}`;
+  try {
+    await updateDoc(doc(db, 'workspaces', MAIN_WORKSPACE_ID, 'attendanceLogs', safeId), {
+      hostId: sanitizeId(log.hostId, 'host'),
+      date: log.date,
+      checkIn: log.checkIn,
+      checkOut: sanitizeOptionalTime(log.checkOut),
+      breakMinutes: sanitizeBreakMinutes(log.breakMinutes),
+      store: sanitizeOptionalStore(log.store),
+      notes: sanitizeOptionalNotes(log.notes),
+      updatedBy: uid,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteAttendanceLogInCloud(logId: string): Promise<void> {
+  const path = `workspaces/${MAIN_WORKSPACE_ID}/attendanceLogs/${logId}`;
+  try {
+    await deleteDoc(doc(db, 'workspaces', MAIN_WORKSPACE_ID, 'attendanceLogs', logId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
   }
 }

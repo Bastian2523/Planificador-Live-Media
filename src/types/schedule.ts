@@ -4,7 +4,7 @@ export type SocialNetwork = 'tiktok' | 'instagram' | 'facebook';
 
 export type ExperienceTier = 'con_experiencia' | 'sin_experiencia';
 
-export type ViewMode = 'calendar' | 'matrix' | 'table' | 'team' | 'users';
+export type ViewMode = 'calendar' | 'matrix' | 'table' | 'attendance' | 'team' | 'users';
 
 export type UserRole = 'admin' | 'editor' | 'viewer';
 
@@ -50,6 +50,17 @@ export interface LiveSession {
   store: string;
   notes?: string;
   allowMultistream?: boolean; // Explicit opt-in when same host streams on 2 channels simultaneously from same store
+}
+
+export interface AttendanceLog {
+  id: string;
+  hostId: string;
+  date: string; // YYYY-MM-DD
+  checkIn: string; // HH:mm (24h)
+  checkOut?: string; // HH:mm (24h, empty/undefined while shift is open)
+  breakMinutes: number; // Break deduction in minutes (0–480)
+  store?: string;
+  notes?: string;
 }
 
 export type ConflictType = 'channel_overlap' | 'host_store_overlap' | 'host_multistream_warning';

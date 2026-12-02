@@ -9,8 +9,10 @@ import {
 
 interface PayrollAndTeamViewProps {
   weekSessions: LiveSession[];
-  decemberSessions: LiveSession[];
+  monthSessions: LiveSession[];
   weekLabel: string;
+  monthLabel: string;
+  monthShortLabel: string;
   hosts: HostProfile[];
   stores: string[];
   onAddHost: (host: Omit<HostProfile, 'id'>) => void;
@@ -70,8 +72,10 @@ const HostNameInput: React.FC<{
 
 export const PayrollAndTeamView: React.FC<PayrollAndTeamViewProps> = ({
   weekSessions,
-  decemberSessions,
+  monthSessions,
   weekLabel,
+  monthLabel,
+  monthShortLabel,
   hosts,
   stores,
   onAddHost,
@@ -80,7 +84,7 @@ export const PayrollAndTeamView: React.FC<PayrollAndTeamViewProps> = ({
   onAddStore,
   onDeleteStore,
 }) => {
-  const [periodMode, setPeriodMode] = useState<'week' | 'december'>('week');
+  const [periodMode, setPeriodMode] = useState<'week' | 'month'>('week');
   const [newHostName, setNewHostName] = useState('');
   const [newHostExp, setNewHostExp] = useState<ExperienceTier>('con_experiencia');
   const [newHostPaid, setNewHostPaid] = useState(true);
@@ -127,7 +131,7 @@ export const PayrollAndTeamView: React.FC<PayrollAndTeamViewProps> = ({
     setInlineName('');
   };
 
-  const activeSessions = periodMode === 'week' ? weekSessions : decemberSessions;
+  const activeSessions = periodMode === 'week' ? weekSessions : monthSessions;
 
   const payrollRows = useMemo(() => {
     return hosts.map((host) => {
@@ -208,7 +212,7 @@ export const PayrollAndTeamView: React.FC<PayrollAndTeamViewProps> = ({
             <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
               {periodMode === 'week'
                 ? `Personal, nombres y pagos · Semana (${weekLabel})`
-                : 'Personal, nombres y pagos · Todo Diciembre (1 al 24 dic)'}
+                : `Personal, nombres y pagos · ${monthLabel}`}
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
               Edita directamente el nombre de las chicas, su tarifa por hora en soles (S/) o marca si es personal sin pago. Los nombres se actualizan en todo el calendario al instante.
@@ -239,20 +243,20 @@ export const PayrollAndTeamView: React.FC<PayrollAndTeamViewProps> = ({
               </button>
               <button
                 type="button"
-                onClick={() => setPeriodMode('december')}
+                onClick={() => setPeriodMode('month')}
                 className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  periodMode === 'december'
+                  periodMode === 'month'
                     ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 shadow-xs'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
                 }`}
               >
-                Todo diciembre (1–24)
+                Todo {monthShortLabel}
               </button>
             </div>
 
             <div className="text-right">
               <div className="text-xs text-slate-500 dark:text-slate-400">
-                {periodMode === 'week' ? 'Total semana' : 'Total diciembre (1–24)'}
+                {periodMode === 'week' ? 'Total semana' : `Total ${monthShortLabel}`}
               </div>
               <div className="text-lg font-mono font-semibold text-slate-900 dark:text-slate-100 tabular-nums">
                 {formatCurrencyPEN(totals.totalPay)}
@@ -278,7 +282,7 @@ export const PayrollAndTeamView: React.FC<PayrollAndTeamViewProps> = ({
                 <th className="py-3 px-3 text-right">Horas</th>
                 <th className="py-3 px-3 text-right">Tarifa / hora</th>
                 <th className="py-3 px-3 text-right">
-                  {periodMode === 'week' ? 'Importe semanal' : 'Importe dic (1–24)'}
+                  {periodMode === 'week' ? 'Importe semanal' : `Importe ${monthShortLabel}`}
                 </th>
                 <th className="py-3 px-4 text-right">Quitar</th>
               </tr>
@@ -696,7 +700,7 @@ export const PayrollAndTeamView: React.FC<PayrollAndTeamViewProps> = ({
                       </span>
                       <span className="text-xs text-slate-400 dark:text-slate-500 tabular-nums whitespace-nowrap">
                         {countInPeriod} {countInPeriod === 1 ? 'live' : 'lives'}{' '}
-                        {periodMode === 'week' ? 'esta semana' : 'en dic (1–24)'}
+                        {periodMode === 'week' ? 'esta semana' : `en ${monthShortLabel}`}
                       </span>
                     </div>
                     <button

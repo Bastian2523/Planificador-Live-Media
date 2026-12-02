@@ -220,6 +220,44 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidAttendanceLog(data, workspaceId) {
+      return data.keys().hasAll([
+          'workspaceId', 'hostId', 'date', 'checkIn', 'breakMinutes', 'updatedBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'workspaceId', 'hostId', 'date', 'checkIn', 'checkOut', 'breakMinutes', 'store', 'notes', 'updatedBy', 'createdAt', 'updatedAt'
+        ])
+        && data.workspaceId is string
+        && isValidId(data.workspaceId)
+        && data.workspaceId == workspaceId
+        && data.hostId is string
+        && isValidId(data.hostId)
+        && data.date is string
+        && data.date.size() == 10
+        && data.date.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.checkIn is string
+        && data.checkIn.size() == 5
+        && data.checkIn.matches('^\\d{2}:\\d{2}$')
+        && (
+          !('checkOut' in data)
+          || (
+            data.checkOut is string
+            && data.checkOut.size() <= 5
+            && (data.checkOut == '' || (data.checkOut.size() == 5 && data.checkOut.matches('^\\d{2}:\\d{2}$')))
+          )
+        )
+        && data.breakMinutes is number
+        && data.breakMinutes >= 0
+        && data.breakMinutes <= 480
+        && (!('store' in data) || (data.store is string && data.store.size() <= 80))
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 300))
+        && data.updatedBy is string
+        && isValidId(data.updatedBy)
+        && data.updatedBy == request.auth.uid
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     // ── /teamMembers/{memberId} (RBAC + PII Isolated) ──
     match /teamMembers/{memberId} {
       // Owner can read own membership; Admin can read any member
@@ -383,6 +421,51 @@ service cloud.firestore {
         allow delete: if isValidId(workspaceId)
           && workspaceId == 'main'
           && isValidId(sessionId)
+          && isAdminOrEditor()
+          && workspaceExists(workspaceId);
+      }
+
+      // ── /workspaces/{workspaceId}/attendanceLogs/{logId} ──
+      match /attendanceLogs/{logId} {
+        allow get: if isValidId(workspaceId)
+          && workspaceId == 'main'
+          && isValidId(logId)
+          && isActiveMember()
+          && workspaceExists(workspaceId);
+
+        allow list: if workspaceId == 'main'
+          && resource.data.workspaceId == 'main'
+          && isActiveMember();
+
+        allow create: if isValidId(workspaceId)
+          && workspaceId == 'main'
+          && isValidId(logId)
+          && isValidAttendanceLog(incoming(), workspaceId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isAdminOrEditor()
+          && workspaceExists(workspaceId)
+          && hostExists(workspaceId, incoming().hostId);
+
+        allow update: if isValidId(workspaceId)
+          && workspaceId == 'main'
+          && isValidId(logId)
+          && isValidAttendanceLog(incoming(), workspaceId)
+          && incoming().workspaceId == existing().workspaceId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && isAdminOrEditor()
+          && workspaceExists(workspaceId)
+          && hostExists(workspaceId, incoming().hostId)
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'hostId', 'date', 'checkIn', 'checkOut', 'breakMinutes', 'store', 'notes', 'updatedBy', 'updatedAt'
+            ])
+          );
+
+        allow delete: if isValidId(workspaceId)
+          && workspaceId == 'main'
+          && isValidId(logId)
           && isAdminOrEditor()
           && workspaceExists(workspaceId);
       }

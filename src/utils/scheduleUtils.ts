@@ -1,6 +1,7 @@
 import {
   AccountId,
   AccountInfo,
+  AttendanceLog,
   ChannelKey,
   HostProfile,
   LiveSession,
@@ -84,6 +85,81 @@ export const MONTH_SHORT_ES = [
   'dic',
 ];
 
+export const MONTH_NAMES_ES = [
+  'Enero',
+  'Febrero',
+  'Marzo',
+  'Abril',
+  'Mayo',
+  'Junio',
+  'Julio',
+  'Agosto',
+  'Septiembre',
+  'Octubre',
+  'Noviembre',
+  'Diciembre',
+];
+
+export interface MonthWeekOption {
+  index: number;
+  label: string;
+  shortRange: string;
+  monday: Date;
+  mondayISO: string;
+}
+
+/**
+ * Generates all Monday-based weeks that intersect a given (year, monthIndex 0-11).
+ * Works cleanly for any past, current, or future year (2026, 2027, 2028...).
+ */
+export function getMonthWeeks(year: number, monthIndex: number): MonthWeekOption[] {
+  const firstDay = new Date(year, monthIndex, 1);
+  const lastDay = new Date(year, monthIndex + 1, 0);
+  const firstMonday = getWeekStartMonday(firstDay);
+  const weeks: MonthWeekOption[] = [];
+
+  let cursor = new Date(firstMonday);
+  let idx = 1;
+  while (cursor <= lastDay) {
+    const sunday = addDays(cursor, 6);
+    const clipStart = cursor < firstDay ? firstDay : cursor;
+    const clipEnd = sunday > lastDay ? lastDay : sunday;
+    const shortMonth = MONTH_SHORT_ES[monthIndex];
+    const rangeStr =
+      clipStart.getDate() === clipEnd.getDate()
+        ? `${clipStart.getDate()} ${shortMonth}`
+        : `${clipStart.getDate()}–${clipEnd.getDate()} ${shortMonth}`;
+
+    weeks.push({
+      index: idx,
+      label: `Sem ${idx} · ${rangeStr}`,
+      shortRange: rangeStr,
+      monday: new Date(cursor),
+      mondayISO: formatDateISO(cursor),
+    });
+
+    cursor = addDays(cursor, 7);
+    idx += 1;
+  }
+
+  return weeks;
+}
+
+export function getMonthDateBounds(
+  year: number,
+  monthIndex: number
+): { startISO: string; endISO: string; daysInMonth: number; label: string; shortLabel: string } {
+  const firstDay = new Date(year, monthIndex, 1);
+  const lastDay = new Date(year, monthIndex + 1, 0);
+  return {
+    startISO: formatDateISO(firstDay),
+    endISO: formatDateISO(lastDay),
+    daysInMonth: lastDay.getDate(),
+    label: `${MONTH_NAMES_ES[monthIndex]} ${year}`,
+    shortLabel: `${MONTH_SHORT_ES[monthIndex]} ${year}`,
+  };
+}
+
 export function formatDateISO(date: Date): string {
   const y = date.getFullYear();
   const m = String(date.getMonth() + 1).padStart(2, '0');
@@ -155,6 +231,26 @@ export function getDurationHours(startTime: string, endTime: string): number {
   const diff = timeToMinutes(endTime) - timeToMinutes(startTime);
   if (diff <= 0) return 0;
   return Math.round((diff / 60) * 100) / 100;
+}
+
+export function getAttendanceDurationHours(
+  checkIn: string,
+  checkOut?: string,
+  breakMinutes = 0
+): number {
+  if (!checkIn || !checkOut) return 0;
+  const rawDiff = timeToMinutes(checkOut) - timeToMinutes(checkIn);
+  if (rawDiff <= 0) return 0;
+  const netMinutes = Math.max(0, rawDiff - Math.max(0, breakMinutes || 0));
+  return Math.round((netMinutes / 60) * 100) / 100;
+}
+
+export function formatDurationHM(hours: number): string {
+  const totalMin = Math.round(Math.max(0, hours) * 60);
+  const h = Math.floor(totalMin / 60);
+  const m = totalMin % 60;
+  if (m === 0) return `${h} h`;
+  return `${h} h ${m} m`;
 }
 
 export function timesOverlap(startA: string, endA: string, startB: string, endB: string): boolean {
@@ -498,6 +594,72 @@ export function exportScheduleCSV(
   const link = document.createElement('a');
   link.href = url;
   link.download = `cronograma-lives-${weekLabel.replace(/[^a-zA-Z0-9]+/g, '-').toLowerCase()}.csv`;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
+
+/** Generates a UTF-8 BOM CSV file for attendance logs (check-in / check-out). */
+export function exportAttendanceCSV(
+  logs: AttendanceLog[],
+  hostsById: Record<string, HostProfile>,
+  periodLabel: string
+): void {
+  const headers = [
+    'Fecha',
+    'Día',
+    'Personal',
+    'Hora Ingreso',
+    'Hora Salida',
+    'Descanso (min)',
+    'Horas Netas',
+    'Tarifa (S/ por h)',
+    'Importe Estimado (S/)',
+    'Tienda',
+    'Notas',
+  ];
+
+  const sorted = [...logs].sort((a, b) => {
+    if (a.date !== b.date) return a.date.localeCompare(b.date);
+    return timeToMinutes(a.checkIn) - timeToMinutes(b.checkIn);
+  });
+
+  const rows = sorted.map((log) => {
+    const d = parseDateISO(log.date);
+    const dayIdx = d.getDay() === 0 ? 6 : d.getDay() - 1;
+    const host = hostsById[log.hostId];
+    const hours = getAttendanceDurationHours(log.checkIn, log.checkOut, log.breakMinutes);
+    const isPaid = host ? host.isPaid !== false : false;
+    const rate = isPaid ? host?.hourlyRate ?? 0 : 0;
+    const amount = isPaid ? hours * rate : 0;
+
+    return [
+      log.date,
+      DAY_NAMES_ES[dayIdx],
+      host?.name ?? 'Sin asignar',
+      log.checkIn,
+      log.checkOut || 'En turno',
+      String(log.breakMinutes || 0),
+      hours.toFixed(2),
+      isPaid ? rate.toFixed(2) : 'Sin pago',
+      amount.toFixed(2),
+      log.store || '',
+      (log.notes || '').replace(/"/g, '""'),
+    ];
+  });
+
+  const csvContent =
+    '\uFEFF' +
+    [headers, ...rows]
+      .map((row) => row.map((cell) => `"${cell}"`).join(','))
+      .join('\n');
+
+  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `control-horas-${periodLabel.replace(/[^a-zA-Z0-9]+/g, '-').toLowerCase()}.csv`;
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
